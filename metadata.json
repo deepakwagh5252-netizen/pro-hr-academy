@@ -1,0 +1,7 @@
+{
+  "name": "HRBP Capability Dashboard",
+  "description": "Enterprise HR Business Partner capability platform covering strategic talent acquisition, performance calibration, compensation benchmarking, 9-box succession planning, and onboarding design.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
+

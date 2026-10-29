@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>HRBP Strategic Course Dashboard</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; font-family: 'Segoe UI', Arial, sans-serif; }
+  body { background:#f4f6f8; color:#1e293b; }
+  
+  .header { background:#0f172a; color:white; padding:25px 40px; }
+  .header h1 { font-size:24px; margin-bottom:5px; }
+  .header p { color:#94a3b8; font-size:14px; }
+
+  .nav { display:flex; background:#1e293b; padding:0 40px; }
+  .nav-item { padding:16px 24px; color:#94a3b8; cursor:pointer; font-size:14px; font-weight:600; border-bottom:3px solid transparent; }
+  .nav-item.active { color:white; border-bottom:3px solid #14b8a6; }
+  .nav-item.locked { color:#475569; cursor:not-allowed; }
+
+  .container { max-width:1100px; margin:30px auto; padding:0 20px; display:none; }
+  .container.active { display:block; }
+
+  .progress-bar-wrap { background:white; border-radius:10px; padding:20px 25px; margin-bottom:25px; box-shadow:0 1px 3px rgba(0,0,0,0.08); }
+  .progress-bar-wrap h3 { font-size:14px; color:#64748b; margin-bottom:10px; }
+  .progress-bar-bg { background:#e2e8f0; border-radius:20px; height:14px; overflow:hidden; }
+  .progress-bar-fill { background:linear-gradient(90deg,#14b8a6,#0d9488); height:100%; width:0%; transition:width 0.4s ease; }
+  .progress-text { margin-top:8px; font-size:13px; color:#475569; }
+
+  .case-companies { display:grid; grid-template-columns:repeat(3,1fr); gap:15px; margin-bottom:25px; }
+  .company-card { background:white; border-radius:10px; padding:18px; box-shadow:0 1px 3px rgba(0,0,0,0.08); border-left:4px solid #14b8a6; }
+  .company-card h4 { font-size:15px; margin-bottom:8px; color:#0f172a; }
+  .company-card p { font-size:12.5px; color:#64748b; line-height:1.6; }
+
+  .day-card { background:white; border-radius:10px; margin-bottom:16px; box-shadow:0 1px 3px rgba(0,0,0,0.08); overflow:hidden; }
+  .day-header { padding:18px 22px; display:flex; justify-content:space-between; align-items:center; cursor:pointer; }
+  .day-header:hover { background:#f8fafc; }
+  .day-title { display:flex; align-items:center; gap:14px; }
+  .day-checkbox { width:22px; height:22px; cursor:pointer; accent-color:#14b8a6; }
+  .day-title h3 { font-size:16px; color:#0f172a; }
+  .day-title .subtitle { font-size:12.5px; color:#94a3b8; margin-top:2px; }
+  .chevron { color:#94a3b8; transition:transform 0.2s; font-size:18px; }
+  .day-card.open .chevron { transform:rotate(180deg); }
+
+  .day-body { max-height:0; overflow:hidden; transition:max-height 0.3s ease; padding:0 22px; }
+  .day-card.open .day-body { max-height:1200px; padding:0 22px 22px 22px; }
+
+  .section-block { margin-bottom:16px; padding:14px 16px; border-radius:8px; }
+  .section-block.concept { background:#f0fdfa; border-left:3px solid #14b8a6; }
+  .section-block.case { background:#fffbeb; border-left:3px solid #f59e0b; }
+  .section-block.task { background:#eff6ff; border-left:3px solid #3b82f6; }
+  .section-block.template { background:#faf5ff; border-left:3px solid #a855f7; }
+  .section-block.check { background:#f0fdf4; border-left:3px solid #22c55e; }
+
+  .section-label { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:6px; opacity:0.8; }
+  .section-block p, .section-block li { font-size:13.5px; line-height:1.7; color:#334155; }
+  .section-block ul { padding-left:18px; margin-top:6px; }
+
+  .template-btn { display:inline-block; margin-top:8px; background:#a855f7; color:white; padding:8px 16px; border-radius:6px; font-size:12.5px; font-weight:600; cursor:pointer; border:none; }
+  .template-btn:hover { background:#9333ea; }
+
+  .template-content { display:none; margin-top:12px; background:white; border:1px dashed #c084fc; border-radius:6px; padding:14px; font-size:13px; }
+  .template-content.show { display:block; }
+  .template-content table { width:100%; border-collapse:collapse; margin-top:8px; }
+  .template-content th, .template-content td { border:1px solid #e2e8f0; padding:6px 8px; font-size:12px; text-align:left; }
+  .template-content th { background:#f8fafc; }
+
+  .mini-project { background:#0f172a; color:white; border-radius:10px; padding:25px; margin-top:25px; }
+  .mini-project h3 { color:#5eead4; margin-bottom:10px; font-size:16px; }
+  .mini-project p { font-size:13.5px; line-height:1.7; color:#cbd5e1; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>🎯 HRBP Strategic Course Dashboard</h1>
+  <p>From Fresher to Business Partner | 4-Week Practical Program</p>
+</div>
+
+<div class="nav">
+  <div class="nav-item active" id="navBtn1" onclick="showWeek(1)">WEEK 1: Business Acumen</div>
+  <div class="nav-item" id="navBtn2" onclick="showWeek(2)">WEEK 2: Talent & Performance</div>
+  <div class="nav-item locked">WEEK 3: Data & Culture 🔒</div>
+  <div class="nav-item locked">WEEK 4: Strategic Partnering 🔒</div>
+</div>
+
+<!-- ======================= WEEK 1 ======================= -->
+<div class="container active" id="week1">
+
+  <div class="progress-bar-wrap">
+    <h3>WEEK 1 PROGRESS</h3>
+    <div class="progress-bar-bg"><div class="progress-bar-fill" id="progressFillW1"></div></div>
+    <div class="progress-text" id="progressTextW1">0 of 5 days completed</div>
+  </div>
+
+  <div class="case-companies">
+    <div class="company-card">
+      <h4>💻 Verve Tech Solutions</h4>
+      <p>IT/Software | 450 employees | 22% attrition | ₹28L revenue/employee | Challenge: High attrition of 2-4 yr engineers</p>
+    </div>
+    <div class="company-card">
+      <h4>🏭 Prakash Manufacturing</h4>
+      <p>Manufacturing | 1,200 employees | 11% attrition | ₹14L revenue/employee | Challenge: Safety incidents, union relations</p>
+    </div>
+    <div class="company-card">
+      <h4>🛍️ Loop Retail Co</h4>
+      <p>Retail/FMCG | 800 employees (60 stores) | 35% attrition | ₹9L revenue/employee | Challenge: Seasonal hiring, frontline engagement</p>
+    </div>
+  </div>
+
+  <!-- DAY 1 -->
+  <div class="day-card" id="w1day1">
+    <div class="day-header" onclick="toggleDay('w1day1')">
+      <div class="day-title">
+        <input type="checkbox" class="day-checkbox" id="w1check1" onclick="event.stopPropagation(); updateProgress(1,5);">
+        <div><h3>Day 1: HR vs HRBP — The Mindset Shift</h3><div class="subtitle">Understanding your role beyond admin work</div></div>
+      </div>
+      <span class="chevron">▾</span>
+    </div>
+    <div class="day-body">
+      <div class="section-block concept">
+        <div class="section-label" style="color:#0d9488;">📘 Concept</div>
+        <p>Dave Ulrich's 4 HR roles: <b>Strategic Partner, Change Agent, Employee Champion, Admin Expert.</b> An HRBP sits at the business table — influencing decisions — not just executing them.</p>
+      </div>
+      <div class="section-block case">
+        <div class="section-label" style="color:#d97706;">🎯 Real Business Data</div>
+        <p>Verve Tech's CHRO spends 70% of time on strategy & business reviews. Loop Retail's HR Manager spends 70% of time on compliance & payroll firefighting.</p>
+      </div>
+      <div class="section-block task">
+        <div class="section-label" style="color:#2563eb;">🛠️ Your Task</div>
+        <p>Audit your own last 2 weeks of work. Categorize every task into the 4 Ulrich buckets and calculate your time %.</p>
+      </div>
+      <div class="section-block template">
+        <div class="section-label" style="color:#9333ea;">📂 Template</div>
+        <button class="template-btn" onclick="toggleTemplate('t1')">Open: HR Role Time-Audit Grid</button>
+        <div class="template-content" id="t1">
+          <table>
+            <tr><th>Task Done</th><th>Hours Spent</th><th>Ulrich Category</th></tr>
+            <tr><td>e.g. Processed payroll query</td><td>2 hrs</td><td>Admin Expert</td></tr>
+            <tr><td></td><td></td><td></td></tr>
+            <tr><td></td><td></td><td></td></tr>
+          </table>
+        </div>
+      </div>
+      <div class="section-block check">
+        <div class="section-label" style="color:#16a34a;">✅ Self-Check</div>
+        <p>Can you explain to a non-HR friend what makes an HRBP different from traditional HR?</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- DAY 2 -->
+  <div class="day-card" id="w1day2">
+    <div class="day-header" onclick="toggleDay('w1day2')">
+      <div class="day-title">
+        <input type="checkbox" class="day-checkbox" id="w1check2" onclick="event.stopPropagation(); updateProgress(1,5);">
+        <div><h3>Day 2: Reading a Business — P&L and People Cost</h3><div class="subtitle">Speak the CFO's language</div></div>
+      </div>
+      <span class="chevron">▾</span>
+    </div>
+    <div class="day-body">
+      <div class="section-block concept">
+        <div class="section-label" style="color:#0d9488;">📘 Concept</div>
+        <p>Key terms: Revenue, COGS, EBITDA, HC cost as % of revenue. IT: 50-60%, Manufacturing: 15-20%, Retail: 10-15%.</p>
+      </div>
+      <div class="section-block case">
+        <div class="section-label" style="color:#d97706;">🎯 Real Business Data</div>
+        <p>Prakash Manufacturing: Revenue ₹168 Cr | HC Cost ₹28 Cr → 16.6%. Verve Tech: Revenue ₹126 Cr | HC Cost ₹73 Cr → 58%.</p>
+      </div>
+      <div class="section-block task">
+        <div class="section-label" style="color:#2563eb;">🛠️ Your Task</div>
+        <p>Calculate HC Cost % for all 3 companies and flag who has a potential cost issue.</p>
+      </div>
+      <div class="section-block template">
+        <div class="section-label" style="color:#9333ea;">📂 Template</div>
+        <button class="template-btn" onclick="toggleTemplate('t2')">Open: P&L to People Cost Translator</button>
+        <div class="template-content" id="t2">
+          <table>
+            <tr><th>Company</th><th>Revenue (₹Cr)</th><th>HC Cost (₹Cr)</th><th>HC Cost %</th></tr>
+            <tr><td>Verve Tech</td><td>126</td><td>73</td><td>?</td></tr>
+            <tr><td>Prakash Mfg</td><td>168</td><td>28</td><td>?</td></tr>
+            <tr><td>Loop Retail</td><td>72</td><td>9.5</td><td>?</td></tr>
+          </table>
+        </div>
+      </div>
+      <div class="section-block check">
+        <div class="section-label" style="color:#16a34a;">✅ Self-Check</div>
+        <p>Could you find the "employee cost" line in a real annual report right now?</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- DAY 3 -->
+  <div class="day-card" id="w1day3">
+    <div class="day-header" onclick="toggleDay('w1day3')">
+      <div class="day-title">
+        <input type="checkbox" class="day-checkbox" id="w1check3" onclick="event.stopPropagation(); updateProgress(1,5);">
+        <div><h3>Day 3: KPIs That Matter to the CEO</h3><div class="subtitle">Metrics beyond HR — business health indicators</div></div>
+      </div>
+      <span class="chevron">▾</span>
+    </div>
+    <div class="day-body">
+      <div class="section-block concept">
+        <div class="section-label" style="color:#0d9488;">📘 Concept</div>
+        <p>Revenue per Employee, Cost per Hire, Time to Productivity, Span of Control, Bench Strength %.</p>
+      </div>
+      <div class="section-block case">
+        <div class="section-label" style="color:#d97706;">🎯 Real Business Data</div>
+        <p>Loop Retail: Cost/hire ₹4,200, Time to productivity 7 days. Verve Tech: Cost/hire ₹85,000, Time to productivity 45 days.</p>
+      </div>
+      <div class="section-block task">
+        <div class="section-label" style="color:#2563eb;">🛠️ Your Task</div>
+        <p>Build a 1-page KPI scorecard for one company with interpretation under each number.</p>
+      </div>
+      <div class="section-block template">
+        <div class="section-label" style="color:#9333ea;">📂 Template</div>
+        <button class="template-btn" onclick="toggleTemplate('t3')">Open: CXO-Ready KPI Scorecard</button>
+        <div class="template-content" id="t3">
+          <table>
+            <tr><th>KPI</th><th>Value</th><th>Interpretation</th></tr>
+            <tr><td>Revenue per Employee</td><td></td><td></td></tr>
+            <tr><td>Cost per Hire</td><td></td><td></td></tr>
+            <tr><td>Bench Strength %</td><td></td><td></td></tr>
+          </table>
+        </div>
+      </div>
+      <div class="section-block check">
+        <div class="section-label" style="color:#16a34a;">✅ Self-Check</div>
+        <p>Could you present this in a 5-minute business review without reading off the page?</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- DAY 4 -->
+  <div class="day-card" id="w1day4">
+    <div class="day-header" onclick="toggleDay('w1day4')">
+      <div class="day-title">
+        <input type="checkbox" class="day-checkbox" id="w1check4" onclick="event.stopPropagation(); updateProgress(1,5);">
+        <div><h3>Day 4: Stakeholder Mapping & Power Dynamics</h3><div class="subtitle">Know who to influence and when</div></div>
+      </div>
+      <span class="chevron">▾</span>
+    </div>
+    <div class="day-body">
+      <div class="section-block concept">
+        <div class="section-label" style="color:#0d9488;">📘 Concept</div>
+        <p>Decision-makers, Influencers, Blockers — map on a Power-Interest Grid.</p>
+      </div>
+      <div class="section-block case">
+        <div class="section-label" style="color:#d97706;">🎯 Real Business Data</div>
+        <p>Prakash Manufacturing shift policy: Plant Head (decision), Union Rep (blocker risk), Supervisors (influencers).</p>
+      </div>
+      <div class="section-block task">
+        <div class="section-label" style="color:#2563eb;">🛠️ Your Task</div>
+        <p>Map stakeholders for "Return to Office" at Verve Tech and decide engagement order.</p>
+      </div>
+      <div class="section-block template">
+        <div class="section-label" style="color:#9333ea;">📂 Template</div>
+        <button class="template-btn" onclick="toggleTemplate('t4')">Open: Stakeholder Power-Interest Grid</button>
+        <div class="template-content" id="t4">
+          <table>
+            <tr><th>Stakeholder</th><th>Power</th><th>Interest</th><th>Strategy</th></tr>
+            <tr><td>Engineering Head</td><td></td><td></td><td></td></tr>
+            <tr><td>Team Leads</td><td></td><td></td><td></td></tr>
+          </table>
+        </div>
+      </div>
+      <div class="section-block check">
+        <div class="section-label" style="color:#16a34a;">✅ Self-Check</div>
+        <p>Can you name who you'd talk to FIRST and LAST, and why?</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- DAY 5 -->
+  <div class="day-card" id="w1day5">
+    <div class="day-header" onclick="toggleDay('w1day5')">
+      <div class="day-title">
+        <input type="checkbox" class="day-checkbox" id="w1check5" onclick="event.stopPropagation(); updateProgress(1,5);">
+        <div><h3>Day 5: Workforce Planning 101</h3><div class="subtitle">Build a hiring plan that matches business reality</div></div>
+      </div>
+      <span class="chevron">▾</span>
+    </div>
+    <div class="day-body">
+      <div class="section-block concept">
+        <div class="section-label" style="color:#0d9488;">📘 Concept</div>
+        <p>Headcount needed + attrition buffer + lead time. Build vs Buy vs Borrow.</p>
+      </div>
+      <div class="section-block case">
+        <div class="section-label" style="color:#d97706;">🎯 Real Business Data</div>
+        <p>Loop Retail needs 25% more staff for festive season, with 35% historical seasonal attrition.</p>
+      </div>
+      <div class="section-block task">
+        <div class="section-label" style="color:#2563eb;">🛠️ Your Task</div>
+        <p>Current HC = 800. Calculate actual hires needed accounting for attrition buffer.</p>
+      </div>
+      <div class="section-block template">
+        <div class="section-label" style="color:#9333ea;">📂 Template</div>
+        <button class="template-btn" onclick="toggleTemplate('t5')">Open: Workforce Planning Calculator</button>
+        <div class="template-content" id="t5">
+          <table>
+            <tr><th>Metric</th><th>Value</th></tr>
+            <tr><td>Current Headcount</td><td>800</td></tr>
+            <tr><td>Target Increase (25%)</td><td>= ?</td></tr>
+            <tr><td>Total Hires Needed</td><td>= ?</td></tr>
+          </table>
+        </div>
+      </div>
+      <div class="section-block check">
+        <div class="section-label" style="color:#16a34a;">✅ Self-Check</div>
+        <p>Did you account for attrition BEFORE calculating the hiring number?</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="mini-project">
+    <h3>🏁 WEEK 1 MINI-PROJECT</h3>
+    <p>Pick ONE case company. Submit a 2-page "Business Understanding Brief" covering P&L read, KPI scorecard, stakeholder map, and workforce gap. This becomes your foundation for Weeks 2-4.</p>
+  </div>
+
+</div>
+
+<!-- ======================= WEEK 2 ======================= -->
+<div class="container" id="week2">
+
+  <div class="progress-bar-wrap">
+    <h3>WEEK 2 PROGRESS</h3>
+    <div class="progress-bar-bg"><div class="progress-bar-fill" id="progressFillW2"></div></div>
+    <div class="progress-text" id="progressTextW2">0 of 5 days completed</div>
+  </div>
+
+  <div class="case-companies">
+    <div class="company-card">
+      <h4>💻 Verve Tech Solutions</h4>
+      <p>IT/Software | 450 employees | 22% attrition | Challenge: High attrition of 2-4 yr engineers</p>
+    </div>
+    <div class="company-card">
+      <h4>🏭 Prakash Manufacturing</h4>
+      <p>Manufacturing | 1,200 employees | 11% attrition | Challenge: Safety incidents, union relations</p>
+    </div>
+    <div class="company-card">
+      <h4>🛍️ Loop Retail Co</h4>
+      <p>Retail/FMCG | 800 employees | 35% attrition | Challenge: Seasonal hiring, frontline engagement</p>
+    </div>
+  </div>
+
+  <!-- DAY 6 -->
+  <div class="day-card" id="w2day1">
+    <div class="day-header" onclick="toggleDay('w2day1')">
+      <div class="day-title">
+        <input type="checkbox" class="day-checkbox" id="w2check1" onclick="event.stopPropagation(); updateProgress(2,5);">
+        <div><h3>Day 6: Talent Acquisition as a Business Strategy</h3><div class="subtitle">Hiring that's cost-smart, not just fast</div></div>
+      </div>
+      <span class="chevron">▾</span>
+    </div>
+    <div class="day-body">
+      <div class="section-block concept">
+        <div class="section-label" style="color:#0d9488;">📘 Concept</div>
+        <p>Key TA metrics: <b>Sourcing mix, Cost per hire, Quality of hire, Time to fill.</b> Not all sourcing channels are equal — referrals are usually cheaper AND stickier than agency hires.</p>
+      </div>
+      <div class="section-block case">
+        <div class="section-label" style="color:#d97706;">🎯 Real Business Data</div>
+        <p>Verve Tech: 40% hires via referral (cost ₹15K, 15% lower attrition) vs 30% via agency (cost ₹1.2L, higher attrition). Remaining 30% via job portals (cost ₹45K).</p>
+      </div>
+      <div class="section-block task">
+        <div class="section-label" style="color:#2563eb;">🛠️ Your Task</div>
+        <p>Redesign Verve Tech's sourcing mix (currently 40% referral / 30% agency / 30% portal) to cut overall cost-per-hire by 20% while maintaining quality. Show your new % split and reasoning.</p>
+      </div>
+      <div class="section-block template">
+        <div class="section-label" style="color:#9333ea;">📂 Template</div>
+        <button class="template-btn" onclick="toggleTemplate('t6')">Open: Sourcing Mix ROI Calculator</button>
+        <div class="template-content" id="t6">
+          <table>
+            <tr><th>Channel</th><th>Current %</th><th>Cost/Hire</th><th>New % (Your Plan)</th><th>Why</th></tr>
+            <tr><td>Referral</td><td>40%</td><td>₹15,000</td><td></td><td></td></tr>
+            <tr><td>Agency</td><td>30%</td><td>₹1,20,000</td><td></td><td></td></tr>
+            <tr><td>Job Portal</td><td>30%</td><td>₹45,000</td><td></td><td></td></tr>
+          </table>
+          <p style="margin-top:10px;">Blended Cost/Hire = Σ(% × Cost). Calculate current vs your new blended cost.</p>
+        </div>
+      </div>
+      <div class="section-block check">
+        <div class="section-label" style="color:#16a34a;">✅ Self-Check</div>
+        <p>Did your plan balance COST savings with QUALITY (attrition risk), not just pick the cheapest option blindly?</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- DAY 7 -->
+  <div class="day-card" id="w2day2">
+    <div class="day-header" onclick="toggleDay('w2day2')">
+      <div class="day-title">
+        <input type="checkbox" class="day-checkbox" id="w2check2" onclick="event.stopPropagation(); updateProgress(2,5);">
+        <div><h3>Day 7: Performance Management Design</h3><div class="subtitle">Fixing broken rating systems</div></div>
+      </div>
+      <span class="chevron">▾</span>
+    </div>
+    <div class="day-body">
+      <div class="section-block concept">
+        <div class="section-label" style="color:#0d9488;">📘 Concept</div>
+        <p><b>OKRs vs KRAs</b>, rating distribution (forced vs natural curve), and <b>calibration</b> — the process of aligning manager ratings across teams to remove bias and inflation.</p>
+      </div>
+      <div class="section-block case">
+        <div class="section-label" style="color:#d97706;">🎯 Real Business Data</div>
+        <p>Prakash Manufacturing: 85% of employees rated "Exceeds Expectations" in the last cycle — statistically impossible and a clear sign managers are avoiding tough conversations.</p>
+      </div>
+      <div class="section-block task">
+        <div class="section-label" style="color:#2563eb;">🛠️ Your Task</div>
+        <p>Design a 45-minute calibration session agenda for Prakash Manufacturing's department heads to fix this rating inflation problem.</p>
+      </div>
+      <div class="section-block template">
+        <div class="section-label" style="color:#9333ea;">📂 Template</div>
+        <button class="template-btn" onclick="toggleTemplate('t7')">Open: Performance Calibration Guide</button>
+        <div class="template-content" id="t7">
+          <table>
+            <tr><th>Agenda Step</th><th>Time</th><th>What Happens</th></tr>
+            <tr><td>1. Set ground rules</td><td>5 min</td><td></td></tr>
+            <tr><td>2. Review rating distribution data</td><td>10 min</td><td></td></tr>
+            <tr><td>3. Discuss outlier cases</td><td>20 min</td><td></td></tr>
+            <tr><td>4. Final calibrated ratings</td><td>10 min</td><td></td></tr>
+          </table>
+        </div>
+      </div>
+      <div class="section-block check">
+        <div class="section-label" style="color:#16a34a;">✅ Self-Check</div>
+        <p>Does your agenda address WHY managers inflate ratings (fear of conflict), not just the numbers?</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- DAY 8 -->
+  <div class="day-card" id="w2day3">
+    <div class="day-header" onclick="toggleDay('w2day3')">
+      <div class="day-title">
+        <input type="checkbox" class="day-checkbox" id="w2check3" onclick="event.stopPropagation(); updateProgress(2,5);">
+        <div><h3>Day 8: Compensation Benchmarking Basics</h3><div class="subtitle">Understanding pay competitiveness</div></div>
+      </div>
+      <span class="chevron">▾</span>
+    </div>
+    <div class="day-body">
+      <div class="section-block concept">
+        <div class="section-label" style="color:#0d9488;">📘 Concept</div>
+        <p><b>Compa-ratio</b> = Employee's salary ÷ Market midpoint salary. A ratio below 0.9 often signals a retention risk; above 1.2 may mean overpaying.</p>
+      </div>
+      <div class="section-block case">
+        <div class="section-label" style="color:#d97706;">🎯 Real Business Data</div>
+        <p>Verve Tech Software Engineer: Current salary ₹8.5L, Market midpoint ₹10L → Compa-ratio = 0.85. This directly correlates with their 22% attrition rate.</p>
+      </div>
+      <div class="section-block task">
+        <div class="section-label" style="color:#2563eb;">🛠️ Your Task</div>
+        <p>Calculate compa-ratio for the 5 roles given below across the 3 companies, and flag which roles are at HIGH retention risk (compa-ratio below 0.9).</p>
+      </div>
+      <div class="section-block template">
+        <div class="section-label" style="color:#9333ea;">📂 Template</div>
+        <button class="template-btn" onclick="toggleTemplate('t8')">Open: Compa-Ratio Tracker</button>
+        <div class="template-content" id="t8">
+          <table>
+            <tr><th>Role</th><th>Current Salary</th><th>Market Midpoint</th><th>Compa-Ratio</th><th>Risk?</th></tr>
+            <tr><td>Software Engineer (Verve)</td><td>₹8.5L</td><td>₹10L</td><td>?</td><td></td></tr>
+            <tr><td>Plant Supervisor (Prakash)</td><td>₹6L</td><td>₹6.2L</td><td>?</td><td></td></tr>
+            <tr><td>Store Manager (Loop)</td><td>₹4.5L</td><td>₹5.5L</td><td>?</td><td></td></tr>
+          </table>
+        </div>
+      </div>
+      <div class="section-block check">
+        <div class="section-label" style="color:#16a34a;">✅ Self-Check</div>
+        <p>Can you explain compa-ratio to a hiring manager in one simple sentence?</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- DAY 9 -->
+  <div class="day-card" id="w2day4">
+    <div class="day-header" onclick="toggleDay('w2day4')">
+      <div class="day-title">
+        <input type="checkbox" class="day-checkbox" id="w2check4" onclick="event.stopPropagation(); updateProgress(2,5);">
+        <div><h3>Day 9: Succession Planning & 9-Box Grid</h3><div class="subtitle">Building your leadership bench</div></div>
+      </div>
+      <span class="chevron">▾</span>
+    </div>
+    <div class="day-body">
+      <div class="section-block concept">
+        <div class="section-label" style="color:#0d9488;">📘 Concept</div>
+        <p>The <b>9-Box Grid</b> plots employees on Performance (x-axis) vs Potential (y-axis) — identifying future leaders, solid performers, and flight risks.</p>
+      </div>
+      <div class="section-block case">
+        <div class="section-label" style="color:#d97706;">🎯 Real Business Data</div>
+        <p>Loop Retail has ZERO identified successors for 60 Store Manager roles — meaning any sudden exit creates an operational crisis.</p>
+      </div>
+      <div class="section-block task">
+        <div class="section-label" style="color:#2563eb;">🛠️ Your Task</div>
+        <p>Plot the 5 sample employees below on a 9-box grid (High/Med/Low performance × High/Med/Low potential) and recommend ONE action for each.</p>
+      </div>
+      <div class="section-block template">
+        <div class="section-label" style="color:#9333ea;">📂 Template</div>
+        <button class="template-btn" onclick="toggleTemplate('t9')">Open: 9-Box Talent Grid</button>
+        <div class="template-content" id="t9">
+          <table>
+            <tr><th>Employee</th><th>Performance</th><th>Potential</th><th>Box Placement</th><th>Action</th></tr>
+            <tr><td>Rahul (Asst. Store Mgr)</td><td>High</td><td>High</td><td></td><td></td></tr>
+            <tr><td>Priya (Sr. Associate)</td><td>High</td><td>Medium</td><td></td><td></td></tr>
+            <tr><td>Amit (Store Mgr, 10 yrs)</td><td>Medium</td><td>Low</td><td></td><td></td></tr>
+          </table>
+        </div>
+      </div>
+      <div class="section-block check">
+        <div class="section-label" style="color:#16a34a;">✅ Self-Check</div>
+        <p>Did you recommend DIFFERENT actions for different boxes (not the same generic "give training" for everyone)?</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- DAY 10 -->
+  <div class="day-card" id="w2day5">
+    <div class="day-header" onclick="toggleDay('w2day5')">
+      <div class="day-title">
+        <input type="checkbox" class="day-checkbox" id="w2check5" onclick="event.stopPropagation(); updateProgress(2,5);">
+        <div><h3>Day 10: Employee Lifecycle Ownership</h3><div class="subtitle">Fixing early attrition through onboarding</div></div>
+      </div>
+      <span class="chevron">▾</span>
+    </div>
+    <div class="day-body">
+      <div class="section-block concept">
+        <div class="section-label" style="color:#0d9488;">📘 Concept</div>
+        <p>The employee lifecycle: Attract → Hire → Onboard → Develop → Retain → Exit. Most "surprise" attrition is actually rooted in poor onboarding, not pay.</p>
+      </div>
+      <div class="section-block case">
+        <div class="section-label" style="color:#d97706;">🎯 Real Business Data</div>
+        <p>40% of Verve Tech's regretted exits happen within the FIRST 6 MONTHS — strongly pointing to an onboarding and early-experience gap, not a compensation issue.</p>
+      </div>
+      <div class="section-block task">
+        <div class="section-label" style="color:#2563eb;">🛠️ Your Task</div>
+        <p>Redesign a 90-day onboarding journey for Verve Tech's new engineers, with specific touchpoints at Day 1, Day 30, Day 60, and Day 90.</p>
+      </div>
+      <div class="section-block template">
+        <div class="section-label" style="color:#9333ea;">📂 Template</div>
+        <button class="template-btn" onclick="toggleTemplate('t10')">Open: 90-Day Onboarding Journey Map</button>
+        <div class="template-content" id="t10">
+          <table>
+            <tr><th>Milestone</th><th>Action</th><th>Owner</th></tr>
+            <tr><td>Day 1</td><td></td><td></td></tr>
+            <tr><td>Day 30</td><td></td><td></td></tr>
+            <tr><td>Day 60</td><td></td><td></td></tr>
+            <tr><td>Day 90</td><td></td><td></td></tr>
+          </table>
+        </div>
+      </div>
+      <div class="section-block check">
+        <div class="section-label" style="color:#16a34a;">✅ Self-Check</div>
+        <p>Does your plan involve the MANAGER directly, not just HR sending emails?</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="mini-project">
+    <h3>🏁 WEEK 2 MINI-PROJECT</h3>
+    <p>Using the SAME company you chose in Week 1, build a complete "Talent Health Fix-It Plan" covering: sourcing strategy, performance calibration fix, pay equity flags, succession gaps, and onboarding redesign. This adds the Talent layer to your Week 1 Business Understanding Brief.</p>
+  </div>
+
+</div>
+
+<script>
+function showWeek(n) {
+  document.querySelectorAll('.container').forEach(c => c.classList.remove('active'));
+  document.getElementById('week'+n).classList.add('active');
+  document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+  document.getElementById('navBtn'+n).classList.add('active');
+}
+
+function toggleDay(id) {
+  document.getElementById(id).classList.toggle('open');
+}
+function toggleTemplate(id) {
+  document.getElementById(id).classList.toggle('show');
+}
+
+function updateProgress(weekNum, totalDays) {
+  let completed = 0;
+  for (let i=1;i<=totalDays;i++){
+    const el = document.getElementById('w'+weekNum+'check'+i);
+    if(el && el.checked) completed++;
+  }
+  document.getElementById('progressFillW'+weekNum).style.width = (completed/totalDays*100)+'%';
+  document.getElementById('progressTextW'+weekNum).innerText = completed+' of '+totalDays+' days completed';
+  
+  let allChecks = [];
+  for (let i=1;i<=totalDays;i++){
+    const el = document.getElementById('w'+weekNum+'check'+i);
+    allChecks.push(el ? el.checked : false);
+  }
+  localStorage.setItem('hrbp_week'+weekNum+'_progress', JSON.stringify(allChecks));
+}
+
+function loadProgress(weekNum, totalDays) {
+  const saved = JSON.parse(localStorage.getItem('hrbp_week'+weekNum+'_progress') || '[]');
+  saved.forEach((val, idx) => {
+    const el = document.getElementById('w'+weekNum+'check'+(idx+1));
+    if(el) el.checked = val;
+  });
+  updateProgress(weekNum, totalDays);
+}
+
+loadProgress(1, 5);
+loadProgress(2, 5);
+</script>
+
+</body>
+</html>

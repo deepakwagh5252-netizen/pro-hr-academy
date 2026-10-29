@@ -1,0 +1,1233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>HRBP Dashboard – Week 2: Talent & Performance</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root {
+      --bg-page: #f5f5f7;
+      --bg-card: #ffffff;
+      --bg-subtle: #f9fafb;
+      --border-subtle: #e5e7eb;
+      --text-main: #111827;
+      --text-muted: #6b7280;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --shadow-soft: 0 1px 3px rgba(15, 23, 42, 0.1);
+      --radius-card: 8px;
+      --transition-fast: 0.18s ease-out;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+        sans-serif;
+      background: var(--bg-page);
+      color: var(--text-main);
+      line-height: 1.5;
+    }
+
+    .app {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 24px 16px 40px;
+    }
+
+    header.app-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+
+    .app-title {
+      margin: 0;
+      font-size: 1.8rem;
+      letter-spacing: -0.02em;
+    }
+
+    .app-subtitle {
+      margin: 0;
+      font-size: 0.95rem;
+      color: var(--text-muted);
+    }
+
+    /* Tabs */
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-bottom: 24px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .tab {
+      border: none;
+      background: transparent;
+      padding: 10px 16px;
+      cursor: pointer;
+      font-size: 0.95rem;
+      color: #4b5563;
+      border-bottom: 3px solid transparent;
+      transition: color var(--transition-fast),
+        border-color var(--transition-fast),
+        background-color var(--transition-fast);
+      border-top-left-radius: 6px;
+      border-top-right-radius: 6px;
+    }
+
+    .tab:hover {
+      background: rgba(249, 250, 251, 0.8);
+      color: #111827;
+    }
+
+    .tab.active {
+      color: #111827;
+      border-bottom-color: var(--accent);
+      background: #ffffff;
+      font-weight: 600;
+    }
+
+    .tab-content {
+      display: none;
+    }
+
+    .tab-content.active {
+      display: block;
+    }
+
+    /* Week 2 layout */
+
+    .week-header {
+      margin-bottom: 16px;
+    }
+
+    .week-header h2 {
+      margin: 0 0 4px 0;
+      font-size: 1.4rem;
+      letter-spacing: -0.01em;
+    }
+
+    .week-header p {
+      margin: 0;
+      font-size: 0.92rem;
+      color: var(--text-muted);
+    }
+
+    .day-cards {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .day-card {
+      background: var(--bg-card);
+      border-radius: var(--radius-card);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-soft);
+      overflow: hidden;
+      transition: box-shadow var(--transition-fast),
+        border-color var(--transition-fast),
+        transform var(--transition-fast);
+    }
+
+    .day-card.open {
+      border-color: var(--accent-soft);
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+      transform: translateY(-1px);
+    }
+
+    .day-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding: 12px 16px;
+      background: linear-gradient(
+        90deg,
+        #f9fafb,
+        rgba(239, 246, 255, 0.9)
+      );
+    }
+
+    .day-main {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .day-label {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .day-title {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 600;
+      color: #111827;
+    }
+
+    .day-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .checkbox-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .checkbox-label input[type="checkbox"] {
+      width: 14px;
+      height: 14px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .toggle-button {
+      border-radius: 999px;
+      border: 1px solid #d1d5db;
+      background: var(--bg-subtle);
+      padding: 4px 10px;
+      font-size: 0.78rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      color: #374151;
+      white-space: nowrap;
+    }
+
+    .toggle-button:hover {
+      background: #e5e7eb;
+    }
+
+    .toggle-button span.chevron {
+      font-size: 0.7rem;
+    }
+
+    .day-card-body {
+      display: none;
+      padding: 10px 16px 14px;
+      border-top: 1px solid var(--border-subtle);
+      background: #f9fafb;
+    }
+
+    .day-card.open .day-card-body {
+      display: block;
+    }
+
+    .day-section {
+      margin-top: 8px;
+      margin-bottom: 10px;
+    }
+
+    .day-section:first-of-type {
+      margin-top: 0;
+    }
+
+    .day-section-title {
+      font-size: 0.9rem;
+      font-weight: 600;
+      margin: 0 0 4px 0;
+      color: #111827;
+    }
+
+    .day-section-description {
+      margin: 0 0 6px 0;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    /* Template tables */
+
+    .template-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+      background: #ffffff;
+      border-radius: 6px;
+      overflow: hidden;
+      box-shadow: inset 0 0 0 1px var(--border-subtle);
+    }
+
+    .template-table thead {
+      background: #f3f4f6;
+    }
+
+    .template-table th,
+    .template-table td {
+      border: 1px solid var(--border-subtle);
+      padding: 6px 8px;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    .template-table th {
+      font-weight: 600;
+      color: #374151;
+    }
+
+    .template-table tbody tr:nth-child(even) {
+      background: #f9fafb;
+    }
+
+    .template-note {
+      margin: 4px 0 0 0;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 6px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      background: var(--accent-soft);
+      color: #1d4ed8;
+      border: 1px solid rgba(37, 99, 235, 0.18);
+    }
+
+    @media (max-width: 700px) {
+      .day-card-header {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      .day-actions {
+        width: 100%;
+        justify-content: space-between;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="app-header">
+      <div>
+        <h1 class="app-title">HRBP Capability Dashboard</h1>
+        <p class="app-subtitle">
+          Week 2 – Talent &amp; Performance (Days 6–10)
+        </p>
+      </div>
+    </header>
+
+    <!-- Tabbed navigation (Week 1 placeholder, Week 2 implemented) -->
+    <nav class="tabs">
+      <button class="tab" data-tab="week1">Week 1 – Foundations</button>
+      <button
+        class="tab active"
+        data-tab="week2"
+        aria-selected="true"
+        aria-controls="week2"
+      >
+        Week 2 – Talent &amp; Performance
+      </button>
+    </nav>
+
+    <main>
+      <!-- Placeholder for Week 1 (so this file is self-contained) -->
+      <section id="week1" class="tab-content">
+        <p style="font-size: 0.9rem; color: #6b7280;">
+          Week 1 content goes here (already implemented in your main project).
+        </p>
+      </section>
+
+      <!-- Week 2 content -->
+      <section id="week2" class="tab-content active">
+        <div class="week-header">
+          <h2>Week 2: Talent &amp; Performance</h2>
+          <p>
+            Focus: talent acquisition strategy, performance management design,
+            rewards insight, succession planning, and onboarding experience.
+          </p>
+        </div>
+
+        <div class="day-cards">
+          <!-- Day 6 -->
+          <article class="day-card" data-day="6">
+            <header class="day-card-header">
+              <div class="day-main">
+                <span class="day-label">Day 6</span>
+                <h3 class="day-title">
+                  Talent Acquisition Strategy
+                  <span class="pill">Sourcing Mix ROI</span>
+                </h3>
+              </div>
+              <div class="day-actions">
+                <label class="checkbox-label">
+                  <input
+                    type="checkbox"
+                    id="week2-day6-complete"
+                  />
+                  <span>Mark day complete</span>
+                </label>
+                <button
+                  type="button"
+                  class="toggle-button"
+                  aria-expanded="false"
+                >
+                  <span>Details</span>
+                  <span class="chevron">▾</span>
+                </button>
+              </div>
+            </header>
+            <div class="day-card-body">
+              <div class="day-section">
+                <h4 class="day-section-title">
+                  Sourcing Mix ROI Tracker
+                </h4>
+                <p class="day-section-description">
+                  Compare channel performance and ROI by role family to shift
+                  spend toward the most effective sources.
+                </p>
+                <table class="template-table">
+                  <thead>
+                    <tr>
+                      <th>Role / Job Family</th>
+                      <th>Location</th>
+                      <th>Sourcing Channel</th>
+                      <th>Reqs</th>
+                      <th>Qualified Candidates</th>
+                      <th>Hires</th>
+                      <th>Channel Cost<br />(ads, tools, agency)</th>
+                      <th>Cost per Hire</th>
+                      <th>Time to Fill<br />(days)</th>
+                      <th>Quality of Hire<br />(3–6 mo score)</th>
+                      <th>ROI Notes</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Software Engineer</td>
+                      <td>US Remote</td>
+                      <td>LinkedIn Recruiter</td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td>$</td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td>e.g., strong pipeline but longer time to fill</td>
+                    </tr>
+                    <tr>
+                      <td>Customer Support</td>
+                      <td>EMEA</td>
+                      <td>Job Board</td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td>$</td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td>e.g., lower cost but weaker quality of hire</td>
+                    </tr>
+                    <tr>
+                      <td>Sales Manager</td>
+                      <td>APAC</td>
+                      <td>Employee Referral</td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td>$</td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td>e.g., best performer source this quarter</td>
+                    </tr>
+                  </tbody>
+                </table>
+                <p class="template-note">
+                  Tip: calculate <strong>Cost per Hire</strong> as Channel Cost
+                  ÷ Hires. Add a simple scoring (e.g., 1–5) for Quality of Hire
+                  based on performance + retention.
+                </p>
+              </div>
+
+              <div class="day-section">
+                <h4 class="day-section-title">
+                  Channel Mix Summary (per quarter)
+                </h4>
+                <table class="template-table">
+                  <thead>
+                    <tr>
+                      <th>Channel</th>
+                      <th>% of Applications</th>
+                      <th>% of Hires</th>
+                      <th>Average Cost per Hire</th>
+                      <th>Average Time to Fill</th>
+                      <th>Quality of Hire Index</th>
+                      <th>Investment Decision</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Referrals</td>
+                      <td></td>
+                      <td></td>
+                      <td>$</td>
+                      <td></td>
+                      <td></td>
+                      <td>Increase / Maintain / Reduce</td>
+                    </tr>
+                    <tr>
+                      <td>Job Boards</td>
+                      <td></td>
+                      <td></td>
+                      <td>$</td>
+                      <td></td>
+                      <td></td>
+                      <td>Increase / Maintain / Reduce</td>
+                    </tr>
+                    <tr>
+                      <td>Agencies</td>
+                      <td></td>
+                      <td></td>
+                      <td>$</td>
+                      <td></td>
+                      <td></td>
+                      <td>Increase / Maintain / Reduce</td>
+                    </tr>
+                    <tr>
+                      <td>Direct Sourcing</td>
+                      <td></td>
+                      <td></td>
+                      <td>$</td>
+                      <td></td>
+                      <td></td>
+                      <td>Increase / Maintain / Reduce</td>
+                    </tr>
+                  </tbody>
+                </table>
+                <p class="template-note">
+                  Use this summary to present sourcing strategy trade‑offs to
+                  business leaders.
+                </p>
+              </div>
+            </div>
+          </article>
+
+          <!-- Day 7 -->
+          <article class="day-card" data-day="7">
+            <header class="day-card-header">
+              <div class="day-main">
+                <span class="day-label">Day 7</span>
+                <h3 class="day-title">
+                  Performance Management Design
+                  <span class="pill">Calibration Guide</span>
+                </h3>
+              </div>
+              <div class="day-actions">
+                <label class="checkbox-label">
+                  <input
+                    type="checkbox"
+                    id="week2-day7-complete"
+                  />
+                  <span>Mark day complete</span>
+                </label>
+                <button
+                  type="button"
+                  class="toggle-button"
+                  aria-expanded="false"
+                >
+                  <span>Details</span>
+                  <span class="chevron">▾</span>
+                </button>
+              </div>
+            </header>
+            <div class="day-card-body">
+              <div class="day-section">
+                <h4 class="day-section-title">
+                  Calibration Session Planner
+                </h4>
+                <p class="day-section-description">
+                  Structure performance calibration meetings across managers and
+                  ensure consistent rating decisions.
+                </p>
+                <table class="template-table">
+                  <thead>
+                    <tr>
+                      <th>Employee</th>
+                      <th>Role / Level</th>
+                      <th>Manager</th>
+                      <th>Self Rating</th>
+                      <th>Manager Rating</th>
+                      <th>Calibrated Rating</th>
+                      <th>Rationale (evidence, impact)</th>
+                      <th>Talent Segment<br />(e.g., Core, Critical, Growth)</th>
+                      <th>Key Actions (next 6–12 months)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td>1–5</td>
+                      <td>1–5</td>
+                      <td>1–5</td>
+                      <td></td>
+                      <td></td>
+                      <td>e.g., stretch role, PIP, lateral move</td>
+                    </tr>
+                    <tr>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td>1–5</td>
+                      <td>1–5</td>
+                      <td>1–5</td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                    </tr>
+                    <tr>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td>1–5</td>
+                      <td>1–5</td>
+                      <td>1–5</td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                    </tr>
+                  </tbody>
+                </table>
+                <p class="template-note">
+                  Use consistent criteria for each rating level. Capture
+                  <strong>evidence</strong>, not just opinion, in the
+                  rationale column.
+                </p>
+              </div>
+
+              <div class="day-section">
+                <h4 class="day-section-title">
+                  Rating Distribution &amp; Checks
+                </h4>
+                <table class="template-table">
+                  <thead>
+                    <tr>
+                      <th>Org Unit / Team</th>
+                      <th>Headcount</th>
+                      <th>% Exceeds</th>
+                      <th>% Meets</th>
+                      <th>% Below</th>
+                      <th>Calibration Variance<br />(pre vs. post)</th>
+                      <th>Diversity &amp; Equity Checks</th>
+                      <th>Follow‑up Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Sales – North</td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td>e.g., +5% Exceeds after calibration</td>
+                      <td>Review by gender / ethnicity / tenure</td>
+                      <td>Revisit two outlier ratings</td>
+                    </tr>
+                    <tr>
+                      <td>Product – Platform</td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td>Run fairness audit with HR analytics</td>
+                      <td>Train new managers on rating guidelines</td>
+                    </tr>
+                  </tbody>
+                </table>
+                <p class="template-note">
+                  Use this summary in calibration debriefs to check for rating
+                  inflation, compression, and bias.
+                </p>
+              </div>
+            </div>
+          </article>
+
+          <!-- Day 8 -->
+          <article class="day-card" data-day="8">
+            <header class="day-card-header">
+              <div class="day-main">
+                <span class="day-label">Day 8</span>
+                <h3 class="day-title">
+                  Compensation Benchmarking
+                  <span class="pill">Compa‑Ratio Tracker</span>
+                </h3>
+              </div>
+              <div class="day-actions">
+                <label class="checkbox-label">
+                  <input
+                    type="checkbox"
+                    id="week2-day8-complete"
+                  />
+                  <span>Mark day complete</span>
+                </label>
+                <button
+                  type="button"
+                  class="toggle-button"
+                  aria-expanded="false"
+                >
+                  <span>Details</span>
+                  <span class="chevron">▾</span>
+                </button>
+              </div>
+            </header>
+            <div class="day-card-body">
+              <div class="day-section">
+                <h4 class="day-section-title">
+                  Compa‑Ratio Tracker (by employee)
+                </h4>
+                <p class="day-section-description">
+                  Track pay positioning versus market midpoints to inform
+                  increase decisions and pay equity discussions.
+                </p>
+                <table class="template-table">
+                  <thead>
+                    <tr>
+                      <th>Employee</th>
+                      <th>Job Title</th>
+                      <th>Grade / Level</th>
+                      <th>Location</th>
+                      <th>Salary Range<br />Min</th>
+                      <th>Salary Range<br />Mid</th>
+                      <th>Salary Range<br />Max</th>
+                      <th>Current Base<br />Salary</th>
+                      <th>Compa‑Ratio<br />(Base ÷ Mid)</th>
+                      <th>Range Position<br />(% to Min / Max)</th>
+                      <th>Risk / Equity Notes</th>
+                      <th>Recommended Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td>$</td>
+                      <td>$</td>
+                      <td>$</td>
+                      <td>$</td>
+                      <td>e.g., 0.92</td>
+                      <td>e.g., +8% above min</td>
+                      <td>e.g., below peers with similar tenure</td>
+                      <td>Adjust 3–5% this cycle</td>
+                    </tr>
+                    <tr>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td>$</td>
+                      <td>$</td>
+                      <td>$</td>
+                      <td>$</td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td>Market adjust / Promotion / Hold</td>
+                    </tr>
+                  </tbody>
+                </table>
+                <p class="template-note">
+                  Compa‑ratio &lt; 0.90 can signal potential flight risk if
+                  performance is strong; &gt; 1.10 may indicate pay above
+                  target.
+                </p>
+              </div>
+
+              <div class="day-section">
+                <h4 class="day-section-title">
+                  Market Benchmark Summary (by role)
+                </h4>
+                <table class="template-table">
+                  <thead>
+                    <tr>
+                      <th>Job Family / Role</th>
+                      <th>Market Source</th>
+                      <th>Geo / Level</th>
+                      <th>Market P50<br />(Midpoint)</th>
+                      <th>Internal Avg Base</th>
+                      <th>Avg Compa‑Ratio</th>
+                      <th>Pay Position vs Market</th>
+                      <th>Recommendation</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Data Scientist</td>
+                      <td>Radford / Mercer / Local survey</td>
+                      <td>US, Senior IC</td>
+                      <td>$</td>
+                      <td>$</td>
+                      <td>e.g., 0.96</td>
+                      <td>Slightly below market</td>
+                      <td>Increase budget for critical skills</td>
+                    </tr>
+                    <tr>
+                      <td>HR Business Partner</td>
+                      <td>Market composite</td>
+                      <td>EU, Manager</td>
+                      <td>$</td>
+                      <td>$</td>
+                      <td></td>
+                      <td></td>
+                      <td>Re‑align new hire offers</td>
+                    </tr>
+                  </tbody>
+                </table>
+                <p class="template-note">
+                  Use this view with Finance to align merit pools and market
+                  adjustments where gaps are largest.
+                </p>
+              </div>
+            </div>
+          </article>
+
+          <!-- Day 9 -->
+          <article class="day-card" data-day="9">
+            <header class="day-card-header">
+              <div class="day-main">
+                <span class="day-label">Day 9</span>
+                <h3 class="day-title">
+                  Succession Planning
+                  <span class="pill">9‑Box Grid</span>
+                </h3>
+              </div>
+              <div class="day-actions">
+                <label class="checkbox-label">
+                  <input
+                    type="checkbox"
+                    id="week2-day9-complete"
+                  />
+                  <span>Mark day complete</span>
+                </label>
+                <button
+                  type="button"
+                  class="toggle-button"
+                  aria-expanded="false"
+                >
+                  <span>Details</span>
+                  <span class="chevron">▾</span>
+                </button>
+              </div>
+            </header>
+            <div class="day-card-body">
+              <div class="day-section">
+                <h4 class="day-section-title">
+                  9‑Box Talent Grid
+                </h4>
+                <p class="day-section-description">
+                  Plot leaders by performance and potential, then translate the
+                  grid into concrete development and succession actions.
+                </p>
+                <table class="template-table">
+                  <thead>
+                    <tr>
+                      <th rowspan="2" style="width: 120px;">
+                        Potential
+                      </th>
+                      <th colspan="3" style="text-align: center;">
+                        Performance
+                      </th>
+                    </tr>
+                    <tr>
+                      <th>Low</th>
+                      <th>Medium</th>
+                      <th>High</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <th>High</th>
+                      <td>
+                        <strong>Box 3:</strong> High Pot / Low Perf<br />
+                        <em>Emerging but mis‑aligned</em><br />
+                        Names:
+                      </td>
+                      <td>
+                        <strong>Box 6:</strong> High Pot / Solid Perf<br />
+                        <em>Future leaders</em><br />
+                        Names:
+                      </td>
+                      <td>
+                        <strong>Box 9:</strong> High Pot / High Perf<br />
+                        <em>Top talent</em><br />
+                        Names:
+                      </td>
+                    </tr>
+                    <tr>
+                      <th>Medium</th>
+                      <td>
+                        <strong>Box 2:</strong> Mid Pot / Low Perf<br />
+                        <em>At risk</em><br />
+                        Names:
+                      </td>
+                      <td>
+                        <strong>Box 5:</strong> Mid Pot / Solid Perf<br />
+                        <em>Core contributors</em><br />
+                        Names:
+                      </td>
+                      <td>
+                        <strong>Box 8:</strong> Mid Pot / High Perf<br />
+                        <em>Specialists / deep experts</em><br />
+                        Names:
+                      </td>
+                    </tr>
+                    <tr>
+                      <th>Low</th>
+                      <td>
+                        <strong>Box 1:</strong> Low Pot / Low Perf<br />
+                        <em>Exit or redeploy</em><br />
+                        Names:
+                      </td>
+                      <td>
+                        <strong>Box 4:</strong> Low Pot / Solid Perf<br />
+                        <em>Reliable steady</em><br />
+                        Names:
+                      </td>
+                      <td>
+                        <strong>Box 7:</strong> Low Pot / High Perf<br />
+                        <em>Strong ICs, not leadership track</em><br />
+                        Names:
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+                <p class="template-note">
+                  Use consistent definitions for <strong>performance</strong>
+                  and <strong>potential</strong> before placing names into the
+                  9‑box.
+                </p>
+              </div>
+
+              <div class="day-section">
+                <h4 class="day-section-title">
+                  Succession Slate Tracker (per key role)
+                </h4>
+                <table class="template-table">
+                  <thead>
+                    <tr>
+                      <th>Critical Role</th>
+                      <th>Incumbent</th>
+                      <th>Ready Now</th>
+                      <th>Ready in 1–2 Years</th>
+                      <th>Ready in 3–5 Years</th>
+                      <th>Risk of Loss<br />(Low / Med / High)</th>
+                      <th>Succession Risk</th>
+                      <th>Key Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>VP Sales – EMEA</td>
+                      <td></td>
+                      <td>Names</td>
+                      <td>Names</td>
+                      <td>Names</td>
+                      <td></td>
+                      <td>e.g., High (no ready now)</td>
+                      <td>Targeted development + external mapping</td>
+                    </tr>
+                    <tr>
+                      <td>Head of Product</td>
+                      <td></td>
+                      <td>Names</td>
+                      <td>Names</td>
+                      <td>Names</td>
+                      <td></td>
+                      <td></td>
+                      <td>Shadowing, coaching, role rotations</td>
+                    </tr>
+                  </tbody>
+                </table>
+                <p class="template-note">
+                  Combine the 9‑box and succession slate to prioritize
+                  development investments and external mapping.
+                </p>
+              </div>
+            </div>
+          </article>
+
+          <!-- Day 10 -->
+          <article class="day-card" data-day="10">
+            <header class="day-card-header">
+              <div class="day-main">
+                <span class="day-label">Day 10</span>
+                <h3 class="day-title">
+                  Employee Lifecycle
+                  <span class="pill">90‑Day Onboarding</span>
+                </h3>
+              </div>
+              <div class="day-actions">
+                <label class="checkbox-label">
+                  <input
+                    type="checkbox"
+                    id="week2-day10-complete"
+                  />
+                  <span>Mark day complete</span>
+                </label>
+                <button
+                  type="button"
+                  class="toggle-button"
+                  aria-expanded="false"
+                >
+                  <span>Details</span>
+                  <span class="chevron">▾</span>
+                </button>
+              </div>
+            </header>
+            <div class="day-card-body">
+              <div class="day-section">
+                <h4 class="day-section-title">
+                  90‑Day Onboarding Plan (per new hire)
+                </h4>
+                <p class="day-section-description">
+                  Map key onboarding milestones across the first 90 days, with
+                  clear ownership and success measures.
+                </p>
+                <table class="template-table">
+                  <thead>
+                    <tr>
+                      <th>Phase / Timeframe</th>
+                      <th>Primary Focus</th>
+                      <th>Owner</th>
+                      <th>Key Activities</th>
+                      <th>Success Criteria</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Pre‑Start (‑2 weeks)</td>
+                      <td>Logistics &amp; welcome</td>
+                      <td>Recruiter / HR</td>
+                      <td>
+                        Offer letter, equipment, access, welcome note, intro to
+                        manager
+                      </td>
+                      <td>All admin completed before Day 1</td>
+                      <td></td>
+                    </tr>
+                    <tr>
+                      <td>Week 1</td>
+                      <td>Orientation &amp; context</td>
+                      <td>Manager</td>
+                      <td>
+                        30–60–90 plan review, team introductions, role charter,
+                        key tools training
+                      </td>
+                      <td>New hire understands role, team, and priorities</td>
+                      <td></td>
+                    </tr>
+                    <tr>
+                      <td>Weeks 2–4</td>
+                      <td>Role mastery basics</td>
+                      <td>Manager / Buddy</td>
+                      <td>
+                        Shadowing, initial deliverables, recurring 1:1s,
+                        feedback check‑ins
+                      </td>
+                      <td>
+                        First deliverables completed; confidence increasing
+                      </td>
+                      <td></td>
+                    </tr>
+                    <tr>
+                      <td>Month 2</td>
+                      <td>Ownership &amp; integration</td>
+                      <td>Manager</td>
+                      <td>
+                        Own end‑to‑end tasks, cross‑functional intros, feedback
+                        review
+                      </td>
+                      <td>
+                        Operating independently on core responsibilities
+                      </td>
+                      <td></td>
+                    </tr>
+                    <tr>
+                      <td>Month 3</td>
+                      <td>Impact &amp; development</td>
+                      <td>Manager / HRBP</td>
+                      <td>
+                        90‑day review, development plan, role expectations
+                        reset if needed
+                      </td>
+                      <td>
+                        Clear go‑forward development plan and performance
+                        expectations
+                      </td>
+                      <td></td>
+                    </tr>
+                  </tbody>
+                </table>
+                <p class="template-note">
+                  Duplicate this table for each new hire and use in 30/60/90‑day
+                  check‑ins.
+                </p>
+              </div>
+
+              <div class="day-section">
+                <h4 class="day-section-title">
+                  Onboarding Experience Metrics
+                </h4>
+                <table class="template-table">
+                  <thead>
+                    <tr>
+                      <th>Cohort / Period</th>
+                      <th>Number of New Hires</th>
+                      <th>30‑Day Retention</th>
+                      <th>90‑Day Retention</th>
+                      <th>Time to Productivity<br />(days)</th>
+                      <th>Onboarding NPS / Satisfaction</th>
+                      <th>Top 3 Themes (What’s Working)</th>
+                      <th>Top 3 Gaps (To Improve)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Q1 – Engineering</td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                    </tr>
+                    <tr>
+                      <td>Q1 – Sales</td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                    </tr>
+                  </tbody>
+                </table>
+                <p class="template-note">
+                  Connect onboarding quality to early retention and productivity
+                  outcomes to adjust your design.
+                </p>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      function safeGetItem(key) {
+        try {
+          return window.localStorage.getItem(key);
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function safeSetItem(key, value) {
+        try {
+          window.localStorage.setItem(key, value);
+        } catch (e) {
+          // ignore
+        }
+      }
+
+      document.addEventListener("DOMContentLoaded", function () {
+        // Tabbed navigation
+        var tabs = document.querySelectorAll(".tabs .tab");
+        var contents = document.querySelectorAll(".tab-content");
+
+        tabs.forEach(function (tab) {
+          tab.addEventListener("click", function () {
+            var targetId = tab.getAttribute("data-tab");
+            tabs.forEach(function (t) {
+              t.classList.toggle("active", t === tab);
+            });
+            contents.forEach(function (section) {
+              section.classList.toggle(
+                "active",
+                section.id === targetId
+              );
+            });
+          });
+        });
+
+        // Expandable day cards
+        var dayCards = document.querySelectorAll(".day-card");
+        dayCards.forEach(function (card) {
+          var toggleBtn = card.querySelector(".toggle-button");
+          if (!toggleBtn) return;
+
+          function setButtonState(isOpen) {
+            toggleBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+            var labelSpan = toggleBtn.querySelector("span:first-child");
+            var chevronSpan = toggleBtn.querySelector(".chevron");
+            if (labelSpan) {
+              labelSpan.textContent = isOpen ? "Hide details" : "Details";
+            }
+            if (chevronSpan) {
+              chevronSpan.textContent = isOpen ? "▲" : "▾";
+            }
+          }
+
+          toggleBtn.addEventListener("click", function () {
+            var isOpen = !card.classList.contains("open");
+            card.classList.toggle("open", isOpen);
+            setButtonState(isOpen);
+          });
+        });
+
+        // Checkbox progress saving (localStorage)
+        var STORAGE_PREFIX = "hrbp_dashboard_checkbox_";
+        var checkboxes = document.querySelectorAll(
+          'input[type="checkbox"][id]'
+        );
+
+        checkboxes.forEach(function (cb) {
+          var key = STORAGE_PREFIX + cb.id;
+          var saved = safeGetItem(key);
+          if (saved !== null) {
+            cb.checked = saved === "true";
+          }
+          cb.addEventListener("change", function () {
+            safeSetItem(key, cb.checked ? "true" : "false");
+          });
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
