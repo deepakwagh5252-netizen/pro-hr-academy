@@ -36,6 +36,7 @@ import {
   initialUsers,
 } from './data/initialData';
 import { MainTopNav, VisitorTab } from './components/MainTopNav';
+import { ADMIN_EMAIL } from './constants/brand';
 import { ManifestoView } from './components/ManifestoView';
 import { FeesStructureView } from './components/FeesStructureView';
 import { KnowledgeBankView } from './components/KnowledgeBankView';
@@ -73,6 +74,7 @@ import { AdminCertificatesPanel } from './components/AdminCertificatesPanel';
 import { VerifyCertificateView } from './components/VerifyCertificateView';
 import { CurrencyProvider } from './lib/currency';
 import { supabase } from './lib/supabase';
+import { getUserProgress, saveDayProgress, getFinalExamResult } from './lib/progressService';
 import { ChevronsDownUp, ChevronsUpDown, Filter, LogOut, User as UserIcon } from 'lucide-react';
 
 const STORAGE_KEY_PREFIX = 'hrbp_dashboard_';
@@ -110,23 +112,94 @@ const DashboardView: React.FC = () => {
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
 
-  // Current session user check (null for visitors, or saved authenticated user)
-  const [currentUser, setCurrentUser] = useState<User | null>(() => {
-    try {
-      const saved = localStorage.getItem('hrbp_current_user');
-      if (saved) return JSON.parse(saved);
-      return null;
-    } catch {
-      return null;
-    }
-  });
+  // Supabase session and user access state
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [isApproved, setIsApproved] = useState<boolean>(false);
 
-  const isApproved = Boolean(
-    currentUser &&
-      (currentUser.is_active ||
-        currentUser.role === 'admin' ||
-        currentUser.email === 'deepakwagh5252@gmail.com')
-  );
+  const resolveUserFromSession = async (sessionUser: any) => {
+    if (!sessionUser?.email) {
+      setCurrentUser(null);
+      setIsApproved(false);
+      return;
+    }
+
+    const email = sessionUser.email.toLowerCase().trim();
+    const isAdmin = email === ADMIN_EMAIL.toLowerCase();
+
+    try {
+      const { data: userRecord } = await supabase
+        .from('users')
+        .select('*')
+        .eq('email', email)
+        .maybeSingle();
+
+      const active = Boolean(userRecord?.is_active || isAdmin);
+      setIsApproved(active);
+
+      const resolvedUser: User = {
+        id: userRecord?.id || sessionUser.id,
+        email: email,
+        name:
+          userRecord?.name ||
+          sessionUser.user_metadata?.full_name ||
+          (isAdmin ? 'Deepak Wagh' : email.split('@')[0]),
+        access_granted_at: userRecord?.access_granted_at || new Date().toISOString(),
+        is_active: active,
+        role: isAdmin ? 'admin' : (userRecord?.role || 'user'),
+        progress_pct: userRecord?.progress_pct ?? 0,
+        order_id: userRecord?.order_id ?? null,
+      };
+      setCurrentUser(resolvedUser);
+
+      // Load persistent progress and exam result from Supabase
+      getUserProgress(email).then((dbProgress) => {
+        setCompletedDays(dbProgress);
+      });
+      getFinalExamResult(email);
+    } catch {
+      const active = isAdmin;
+      setIsApproved(active);
+      setCurrentUser({
+        id: sessionUser.id,
+        email: email,
+        name: isAdmin ? 'Deepak Wagh' : email.split('@')[0],
+        access_granted_at: new Date().toISOString(),
+        is_active: active,
+        role: isAdmin ? 'admin' : 'user',
+        progress_pct: 0,
+      });
+
+      getUserProgress(email).then((dbProgress) => {
+        setCompletedDays(dbProgress);
+      });
+      getFinalExamResult(email);
+    }
+  };
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      if (data?.session?.user) {
+        resolveUserFromSession(data.session.user);
+      } else {
+        setCurrentUser(null);
+        setIsApproved(false);
+      }
+    });
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        resolveUserFromSession(session.user);
+      } else {
+        setCurrentUser(null);
+        setIsApproved(false);
+      }
+    });
+
+    return () => {
+      authListener?.subscription?.unsubscribe();
+    };
+  }, []);
+
 
   const handleSelectTab = (tab: VisitorTab) => {
     setActiveVisitorTab(tab);
@@ -314,11 +387,16 @@ const DashboardView: React.FC = () => {
   useEffect(() => safeSetStorage('grid_items', gridItems), [gridItems]);
   useEffect(() => safeSetStorage('meeting_cadence', meetingCadence), [meetingCadence]);
 
-  const toggleDayComplete = (day: number) => {
+  const toggleDayComplete = async (day: number) => {
+    const nextVal = !completedDays[day];
     setCompletedDays((prev) => ({
       ...prev,
-      [day]: !prev[day],
+      [day]: nextVal,
     }));
+
+    if (currentUser?.email) {
+      await saveDayProgress(currentUser.email, day, nextVal);
+    }
   };
 
   const toggleCardOpen = (day: number) => {
@@ -379,9 +457,12 @@ const DashboardView: React.FC = () => {
     }
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem('hrbp_current_user');
+  const handleLogout = async () => {
+    try {
+      await supabase.auth.signOut();
+    } catch {}
     setCurrentUser(null);
+    setIsApproved(false);
     handleSelectTab('manifesto');
   };
 
@@ -534,8 +615,11 @@ const DashboardView: React.FC = () => {
           <div className="pt-6">
             <FeesStructureView
               onAccessGranted={() => {
-                const saved = localStorage.getItem('hrbp_current_user');
-                if (saved) setCurrentUser(JSON.parse(saved));
+                supabase.auth.getSession().then(({ data }) => {
+                  if (data?.session?.user) {
+                    resolveUserFromSession(data.session.user);
+                  }
+                });
                 handleSelectTab('knowledge');
               }}
             />
@@ -677,28 +761,6 @@ const DashboardView: React.FC = () => {
 
 // Root Router App
 export default function App() {
-  useEffect(() => {
-    // Check Supabase session on mount
-    supabase.auth
-      .getSession()
-      .then(({ data }) => {
-        if (data?.session?.user) {
-          localStorage.setItem('hrbp_current_user', JSON.stringify(data.session.user));
-        }
-      })
-      .catch(() => {});
-
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) {
-        localStorage.setItem('hrbp_current_user', JSON.stringify(session.user));
-      }
-    });
-
-    return () => {
-      authListener?.subscription?.unsubscribe();
-    };
-  }, []);
-
   return (
     <CurrencyProvider>
       <BrowserRouter>

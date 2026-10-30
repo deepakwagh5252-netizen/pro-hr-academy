@@ -466,4 +466,25 @@ export interface CertificateEligibility {
   examScore: number | null;
 }
 
+// User Progress & Final Exam Storage (Part B)
+export interface UserProgress {
+  id?: string;
+  user_email: string;
+  day_number: number;
+  completed: boolean;
+  completed_at?: string | null;
+  exam_score?: number | null;
+  exam_passed?: boolean;
+  updated_at?: string;
+}
+
+export interface FinalExamResult {
+  id?: string;
+  user_email: string;
+  score: number;
+  passed: boolean;
+  submitted_at: string;
+  updated_at?: string;
+}
+
 

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import jsPDF from 'jspdf';
-import { checkCertificateEligibility } from '../lib/certificateEligibility';
+import { checkCertificateEligibility, checkCertificateEligibilityFromDB } from '../lib/certificateEligibility';
 import {
   getCertificateForUser,
   issueCertificate,
@@ -52,19 +52,32 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
     checkCertificateEligibility(currentUser?.id, completedDays)
   );
 
-  // Sync eligibility whenever completedDays change or storage changes
+  // Sync eligibility from database whenever completedDays change or storage changes
   useEffect(() => {
-    const update = () => {
+    let isMounted = true;
+    const update = async () => {
+      // First update fast local view
       setEligibility(checkCertificateEligibility(currentUser?.id, completedDays));
+
+      // Query database for server-verified eligibility
+      const email = userEmail || currentUser?.email;
+      if (email) {
+        const verified = await checkCertificateEligibilityFromDB(email);
+        if (isMounted) {
+          setEligibility(verified);
+        }
+      }
     };
+
     update();
     window.addEventListener('final_exam_updated', update);
     window.addEventListener('storage', update);
     return () => {
+      isMounted = false;
       window.removeEventListener('final_exam_updated', update);
       window.removeEventListener('storage', update);
     };
-  }, [completedDays, currentUser?.id]);
+  }, [completedDays, currentUser?.id, currentUser?.email, userEmail]);
 
   // Load existing certificate if already issued
   useEffect(() => {
@@ -76,12 +89,21 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
     });
   }, [currentUser?.id, userEmail]);
 
-  // Handle Certificate Generation
+  // Handle Certificate Generation (DB verified)
   const handleGenerateCertificate = async () => {
-    if (!eligibility.eligible) return;
     setIsGenerating(true);
     try {
-      const examScore = eligibility.examScore || 85;
+      // Strict database check before allowing issuance
+      const verified = await checkCertificateEligibilityFromDB(userEmail);
+      if (!verified.eligible) {
+        setEligibility(verified);
+        alert(
+          'Certificate eligibility requirement not met in database: You must have completed all 30 course days and scored >= 50% on the final exam.'
+        );
+        return;
+      }
+
+      const examScore = verified.examScore || 85;
       const cert = await issueCertificate({
         userId: currentUser?.id || `user-${Date.now()}`,
         email: userEmail,
@@ -97,28 +119,6 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
     }
   };
 
-  // Demo shortcut to test certificate unlocking for evaluators
-  const handleSimulateCompletion = () => {
-    // 1. Mark all 30 days as true
-    const allDays: Record<number, boolean> = {};
-    for (let i = 1; i <= 30; i++) allDays[i] = true;
-    localStorage.setItem('hrbp_dashboard_completed_days', JSON.stringify(allDays));
-    // 2. Set passing exam score (88%)
-    localStorage.setItem('hrbp_dashboard_final_exam_best_score', '88');
-    localStorage.setItem(
-      'hrbp_dashboard_final_exam_result',
-      JSON.stringify({
-        score: 88,
-        passed: true,
-        sectionScores: { A: 18, B: 17, C: 18, D: 18, E: 17 },
-        completedAt: new Date().toISOString(),
-      })
-    );
-    window.dispatchEvent(new Event('final_exam_updated'));
-    window.dispatchEvent(new Event('storage'));
-    window.location.reload();
-  };
-
   const verifyUrl = certificate
     ? `${window.location.origin}/verify?serial=${encodeURIComponent(certificate.serial_number)}`
     : `${window.location.origin}/verify`;
@@ -130,9 +130,18 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
     setTimeout(() => setCopiedSerial(false), 2000);
   };
 
-  // Export clean 1-page PDF using jsPDF (Modern, non-academic landscape credential)
-  const handleDownloadPdf = () => {
+  // Export clean 1-page PDF using jsPDF (Server/DB-verified check before allowing generation)
+  const handleDownloadPdf = async () => {
     if (!certificate) return;
+
+    // Verify eligibility against Supabase before allowing PDF generation
+    const verified = await checkCertificateEligibilityFromDB(userEmail);
+    if (!verified.eligible) {
+      alert(
+        'Cannot generate PDF: Database verification requires completion of all 30 days and a passing Final Exam score recorded in the database.'
+      );
+      return;
+    }
 
     const doc = new jsPDF({
       orientation: 'landscape',
@@ -315,16 +324,6 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
               </p>
             </div>
 
-            {/* Demo Simulation Shortcut Button */}
-            <button
-              type="button"
-              onClick={handleSimulateCompletion}
-              className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors self-start sm:self-auto flex items-center gap-1.5"
-              title="For evaluators: quickly unlock 30/30 days and exam to test certificate creation"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-              <span>Simulate Completion (Evaluator Demo)</span>
-            </button>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

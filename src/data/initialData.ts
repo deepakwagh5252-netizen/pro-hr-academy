@@ -1320,15 +1320,6 @@ export const initialUsers: User[] = [
     progress_pct: 100,
   },
   {
-    id: 'usr-admin2',
-    email: 'admin@example.com',
-    name: 'Program Administrator',
-    access_granted_at: '2026-10-01',
-    is_active: true,
-    role: 'admin',
-    progress_pct: 85,
-  },
-  {
     id: 'usr-demo1',
     email: 'pooja.iyer@example.com',
     name: 'Pooja Iyer',

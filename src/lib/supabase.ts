@@ -1,21 +1,11 @@
 import { createClient } from '@supabase/supabase-js';
 
-// Environment variables with project fallback
-const envUrl =
-  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SUPABASE_URL) ||
-  (typeof process !== 'undefined' && process.env?.VITE_SUPABASE_URL);
+export const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
+export const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
-const envKey =
-  (typeof import.meta !== 'undefined' &&
-    (import.meta.env?.VITE_SUPABASE_PUBLISHABLE_KEY ||
-      import.meta.env?.VITE_SUPABASE_ANON_KEY)) ||
-  (typeof process !== 'undefined' &&
-    (process.env?.VITE_SUPABASE_PUBLISHABLE_KEY ||
-      process.env?.VITE_SUPABASE_ANON_KEY));
-
-export const SUPABASE_URL = envUrl || 'https://rojhvmukcqnbonbpxduy.supabase.co';
-export const SUPABASE_ANON_KEY =
-  envKey || 'sb_publishable_zbOU9IlBP7L0lYhozHOe5g__ugNTAkP';
+if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+  throw new Error('Missing Supabase environment variables. Check VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.');
+}
 
 export const isLiveSupabase = Boolean(
   SUPABASE_URL &&
@@ -30,4 +20,3 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     autoRefreshToken: true,
   },
 });
-

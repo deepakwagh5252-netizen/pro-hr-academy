@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import { finalExamQuestions, ExamQuestion } from '../data/finalExamQuestions';
 import { TabType } from '../types/hrbp';
+import { supabase } from '../lib/supabase';
+import { saveFinalExamResult } from '../lib/progressService';
 
 interface FinalExamViewProps {
   onNavigateTab?: (tab: TabType) => void;
@@ -114,6 +116,31 @@ export const FinalExamView: React.FC<FinalExamViewProps> = ({ onNavigateTab }) =
     evaluateExam();
   };
 
+  // Load persistent exam result on mount if available
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      const email = data?.session?.user?.email;
+      if (email) {
+        supabase
+          .from('final_exam_results')
+          .select('*')
+          .eq('user_email', email.toLowerCase().trim())
+          .maybeSingle()
+          .then(({ data: examRow }) => {
+            if (examRow) {
+              setBestScore((prev) => Math.max(prev, examRow.score));
+              setExamResult({
+                score: examRow.score,
+                passed: examRow.passed,
+                sectionScores: {},
+                completedAt: examRow.submitted_at,
+              });
+            }
+          });
+      }
+    });
+  }, []);
+
   const evaluateExam = () => {
     let score = 0;
     const sectionScores: Record<string, number> = { A: 0, B: 0, C: 0, D: 0, E: 0 };
@@ -148,6 +175,14 @@ export const FinalExamView: React.FC<FinalExamViewProps> = ({ onNavigateTab }) =
       localStorage.setItem(STORAGE_KEY_RESULT, JSON.stringify(result));
       window.dispatchEvent(new Event('final_exam_updated'));
     } catch {}
+
+    // Persist to Supabase final_exam_results
+    supabase.auth.getSession().then(({ data }) => {
+      const email = data?.session?.user?.email;
+      if (email) {
+        saveFinalExamResult(email, score, passed);
+      }
+    });
   };
 
   const handleToggleFlag = (id: number) => {

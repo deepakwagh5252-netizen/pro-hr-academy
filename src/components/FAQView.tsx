@@ -80,14 +80,14 @@ const FAQS: FaqItem[] = [
     id: 9,
     question: 'How do I request access for my team?',
     answer:
-      'To enroll multi-seat cohorts or company teams, contact the program administrator directly via email at admin@example.com with your organization name and requested headcount for corporate volume access.',
+      'To enroll multi-seat cohorts or company teams, contact the program administrator directly via email at deepakwagh5252@gmail.com with your organization name and requested headcount for corporate volume access.',
     category: 'Access & Account',
   },
   {
     id: 10,
     question: 'What if I forget my login?',
     answer:
-      'If you forget your credentials, contact the administration team at admin@example.com. In prototype/demo environments, you can also sign in directly using your whitelisted email (e.g. deepakwagh5252@gmail.com) with standard security key admin123.',
+      'PRO HR uses passwordless email magic link authentication. Enter your registered work email on the sign-in page to receive a secure, one-time login link in your inbox. For assistance or email changes, contact deepakwagh5252@gmail.com.',
     category: 'Access & Account',
   },
 ];
@@ -243,7 +243,7 @@ export const FAQView: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {/* Email Support */}
           <a
-            href="mailto:admin@example.com?subject=HRBP%20Capability%20Program%20Support"
+            href="mailto:deepakwagh5252@gmail.com?subject=HRBP%20Capability%20Program%20Support"
             className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/80 hover:border-blue-500 dark:hover:border-blue-500 hover:shadow-xs transition-all flex flex-col justify-between gap-3 group"
           >
             <div className="space-y-1">
@@ -258,7 +258,7 @@ export const FAQView: React.FC = () => {
               </p>
             </div>
             <span className="text-xs font-semibold text-blue-600 dark:text-blue-400">
-              admin@example.com →
+              deepakwagh5252@gmail.com →
             </span>
           </a>
 
@@ -287,7 +287,7 @@ export const FAQView: React.FC = () => {
 
           {/* Report a Bug */}
           <a
-            href={`mailto:admin@example.com?subject=HRBP%20Dashboard%20Bug%20Report&body=Description%20of%20issue:%0A%0ASteps%20to%20reproduce:%0A%0AUser:%20deepakwagh5252@gmail.com`}
+            href={`mailto:deepakwagh5252@gmail.com?subject=HRBP%20Dashboard%20Bug%20Report&body=Description%20of%20issue:%0A%0ASteps%20to%20reproduce:%0A%0AUser:%20deepakwagh5252@gmail.com`}
             className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/80 hover:border-rose-500 dark:hover:border-rose-500 hover:shadow-xs transition-all flex flex-col justify-between gap-3 group"
           >
             <div className="space-y-1">

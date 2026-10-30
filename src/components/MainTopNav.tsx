@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BRAND_NAME, COURSE_TITLE, SUBTITLE } from '../constants/brand';
+import { BRAND_NAME, COURSE_TITLE, SUBTITLE, ADMIN_EMAIL } from '../constants/brand';
 import { CurrencyToggle } from './CurrencyToggle';
 import { User } from '../types/hrbp';
 import {
@@ -61,8 +61,7 @@ export const MainTopNav: React.FC<MainTopNavProps> = ({
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
 
   const isAdmin =
-    currentUser?.email === 'deepakwagh5252@gmail.com' ||
-    currentUser?.role === 'admin';
+    Boolean(currentUser?.email && currentUser.email.toLowerCase() === ADMIN_EMAIL.toLowerCase());
 
   return (
     <header className="sticky top-0 z-50 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 transition-colors shadow-xs">

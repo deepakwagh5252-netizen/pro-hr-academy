@@ -13,6 +13,8 @@ import {
   recalculateSeatsUsed,
 } from '../lib/ordersService';
 import { Order, OrderAuditLog, PricingSettings, OrderStatus, PriceTier, Region } from '../types/hrbp';
+import { supabase } from '../lib/supabase';
+import { ADMIN_EMAIL } from '../constants/brand';
 import {
   Flame,
   Shield,
@@ -45,11 +47,8 @@ import {
 export const AdminOrdersPanel: React.FC = () => {
   const navigate = useNavigate();
 
-  // Admin authentication state
-  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(false);
-  const [adminPasswordInput, setAdminPasswordInput] = useState('admin123');
-  const [showAdminPass, setShowAdminPass] = useState(true);
-  const [adminAuthError, setAdminAuthError] = useState('');
+  // Admin authorization state
+  const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
 
   // Pricing & Seats state
   const [pricingSettings, setPricingSettings] = useState<PricingSettings | null>(null);
@@ -120,22 +119,21 @@ export const AdminOrdersPanel: React.FC = () => {
     setTimeout(() => setToastMessage(null), 4000);
   };
 
-  // Check admin session on mount
+  // Verify Supabase authenticated admin session
   useEffect(() => {
-    try {
-      const sessionUserStr = localStorage.getItem('hrbp_current_user');
-      if (sessionUserStr) {
-        const u = JSON.parse(sessionUserStr);
-        if (
-          u.role === 'admin' ||
-          u.email === 'admin@example.com' ||
-          u.email === 'deepakwagh5252@gmail.com' ||
-          u.email?.includes('admin')
-        ) {
-          setIsAdminAuthenticated(true);
-        }
-      }
-    } catch {}
+    supabase.auth.getSession().then(({ data }) => {
+      const email = data?.session?.user?.email?.toLowerCase().trim();
+      setIsAdmin(Boolean(email && email === ADMIN_EMAIL.toLowerCase()));
+    });
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      const email = session?.user?.email?.toLowerCase().trim();
+      setIsAdmin(Boolean(email && email === ADMIN_EMAIL.toLowerCase()));
+    });
+
+    return () => {
+      authListener?.subscription?.unsubscribe();
+    };
   }, []);
 
   const loadData = async () => {
@@ -156,10 +154,10 @@ export const AdminOrdersPanel: React.FC = () => {
   };
 
   useEffect(() => {
-    if (isAdminAuthenticated) {
+    if (isAdmin) {
       loadData();
     }
-  }, [isAdminAuthenticated]);
+  }, [isAdmin]);
 
   // Real-time synchronization across browser tabs and components
   useEffect(() => {
@@ -177,16 +175,6 @@ export const AdminOrdersPanel: React.FC = () => {
       window.removeEventListener('storage', handleSettingsUpdate);
     };
   }, []);
-
-  const handleAdminAuth = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (adminPasswordInput.trim() === 'admin123' || adminPasswordInput.trim() === 'hrbp2026') {
-      setIsAdminAuthenticated(true);
-      setAdminAuthError('');
-    } else {
-      setAdminAuthError('Invalid administrator credentials. (Default: admin123)');
-    }
-  };
 
   // 1. Seats & Pricing Settings update
   const handleSaveSettings = async (e: React.FormEvent) => {
@@ -521,65 +509,37 @@ export const AdminOrdersPanel: React.FC = () => {
   }, [orders]);
 
   // Auth gate
-  if (!isAdminAuthenticated) {
+  if (isAdmin === null) {
     return (
-      <div className="min-h-screen bg-slate-900 flex flex-col justify-center items-center px-4 py-12">
-        <div className="max-w-md w-full bg-slate-850 rounded-2xl border border-slate-700 shadow-2xl p-8 space-y-6">
-          <div className="text-center space-y-2">
-            <div className="w-12 h-12 rounded-xl bg-amber-500/20 text-amber-400 mx-auto flex items-center justify-center">
-              <Shield className="w-6 h-6" />
-            </div>
-            <h1 className="text-xl font-bold tracking-tight text-white">
-              Administrator Access
-            </h1>
-            <p className="text-xs text-slate-400">
-              Orders, Seat Tracking &amp; Cohort Approval Gateway
-            </p>
+      <div className="min-h-screen bg-slate-900 flex items-center justify-center text-white text-sm">
+        <div className="flex items-center gap-2">
+          <div className="w-4 h-4 border-2 border-amber-400 border-t-transparent rounded-full animate-spin" />
+          <span>Verifying administrator authorization...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAdmin) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex flex-col justify-center items-center px-4 py-12 text-center">
+        <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-8 shadow-2xl space-y-4">
+          <div className="w-12 h-12 rounded-full bg-rose-500/10 border border-rose-500/30 text-rose-400 flex items-center justify-center mx-auto">
+            <Shield className="w-6 h-6" />
           </div>
-
-          {adminAuthError && (
-            <div className="p-3 bg-rose-950/60 border border-rose-800 rounded-lg text-xs text-rose-300 flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
-              <span>{adminAuthError}</span>
-            </div>
-          )}
-
-          <form onSubmit={handleAdminAuth} className="space-y-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
-                Admin Passkey
-              </label>
-              <div className="relative">
-                <KeyRound className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
-                <input
-                  type={showAdminPass ? 'text' : 'password'}
-                  value={adminPasswordInput}
-                  onChange={(e) => setAdminPasswordInput(e.target.value)}
-                  className="w-full pl-9 pr-10 py-2.5 text-xs bg-slate-900 border border-slate-700 rounded-lg text-white font-mono"
-                  placeholder="admin123"
-                  required
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowAdminPass(!showAdminPass)}
-                  className="absolute right-3 top-3 text-slate-400 hover:text-white"
-                >
-                  {showAdminPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              className="w-full py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-lg transition-colors cursor-pointer"
+          <h1 className="text-xl font-bold text-white">Unauthorized: Admin Access Only</h1>
+          <p className="text-xs text-slate-400 leading-relaxed">
+            Orders and seat management is restricted to verified administrators ({ADMIN_EMAIL}). Please sign in with your authorized admin email.
+          </p>
+          <div className="pt-2 flex flex-col gap-2">
+            <Link
+              to="/login"
+              className="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-colors"
             >
-              Unlock Orders Panel
-            </button>
-          </form>
-
-          <div className="text-center pt-2">
-            <Link to="/login" className="text-xs text-slate-400 hover:text-white">
-              ← Return to Participant Login
+              Sign in with Admin Email
+            </Link>
+            <Link to="/" className="text-xs text-slate-500 hover:text-slate-300 pt-1">
+              ← Return to Academy
             </Link>
           </div>
         </div>
@@ -653,10 +613,13 @@ export const AdminOrdersPanel: React.FC = () => {
               Public Site ↗
             </Link>
             <button
-              onClick={() => setIsAdminAuthenticated(false)}
+              onClick={async () => {
+                await supabase.auth.signOut();
+                navigate('/login');
+              }}
               className="px-3 py-1.5 text-xs font-semibold text-rose-400 hover:text-rose-300 hover:bg-rose-950/40 rounded-lg transition-colors cursor-pointer"
             >
-              Lock Panel
+              Sign Out
             </button>
           </div>
         </div>

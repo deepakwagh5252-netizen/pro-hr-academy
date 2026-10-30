@@ -6,9 +6,12 @@ import {
   reactivateCertificate,
   getCertificateAuditLogs,
   batchIssueCertificates,
+  issueCertificate,
 } from '../lib/certificateService';
 import { Certificate, CertificateAuditLog } from '../types/hrbp';
-import { BRAND_NAME, CERTIFICATE_TITLE } from '../constants/brand';
+import { BRAND_NAME, CERTIFICATE_TITLE, ADMIN_EMAIL } from '../constants/brand';
+import { supabase, isLiveSupabase } from '../lib/supabase';
+import { initialUsers } from '../data/initialData';
 import { saveAs } from 'file-saver';
 import {
   Award,
@@ -33,24 +36,51 @@ import {
   ShieldAlert,
   ShieldCheck,
   Eye,
+  Sparkles,
+  GraduationCap,
 } from 'lucide-react';
+
+export interface EligibleLearner {
+  userId: string;
+  email: string;
+  fullName: string;
+  daysCompleted: number;
+  examScore: number | null;
+  examPassed: boolean;
+  isEligible: boolean;
+  hasCertificate: boolean;
+  certificate?: Certificate;
+}
 
 export const AdminCertificatesPanel: React.FC = () => {
   const navigate = useNavigate();
 
-  // Admin access check (fallback for preview)
-  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(() => {
-    try {
-      const user = localStorage.getItem('hrbp_current_user');
-      if (user) {
-        const parsed = JSON.parse(user);
-        return parsed.role === 'admin' || parsed.email === 'deepakwagh5252@gmail.com';
-      }
-      return true; // Seamless preview
-    } catch {
-      return true;
-    }
-  });
+  // Admin authorization state
+  const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      const email = data?.session?.user?.email?.toLowerCase().trim();
+      setIsAdmin(Boolean(email && email === ADMIN_EMAIL.toLowerCase()));
+    });
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      const email = session?.user?.email?.toLowerCase().trim();
+      setIsAdmin(Boolean(email && email === ADMIN_EMAIL.toLowerCase()));
+    });
+
+    return () => {
+      authListener?.subscription?.unsubscribe();
+    };
+  }, []);
+
+  // View Mode: 'eligible' (DB verified eligible learners) or 'registry' (issued certificates)
+  const [viewTab, setViewTab] = useState<'eligible' | 'registry'>('eligible');
+  const [eligibleFilter, setEligibleFilter] = useState<'pending' | 'eligible' | 'all'>('pending');
+  const [eligibleLearners, setEligibleLearners] = useState<EligibleLearner[]>([]);
+  const [loadingEligible, setLoadingEligible] = useState(false);
+  const [isIssuingEmail, setIsIssuingEmail] = useState<string | null>(null);
+  const [successNotice, setSuccessNotice] = useState<string | null>(null);
 
   const [certificates, setCertificates] = useState<Certificate[]>([]);
   const [auditLogs, setAuditLogs] = useState<Record<string, CertificateAuditLog[]>>({});
@@ -80,16 +110,177 @@ export const AdminCertificatesPanel: React.FC = () => {
     try {
       const list = await getAllCertificates();
       setCertificates(list);
+      return list;
     } catch (e) {
       console.error(e);
+      return [];
     } finally {
       setLoading(false);
     }
   };
 
+  // Load Eligible Learners by querying users, user_progress, and final_exam_results
+  const loadEligibleLearners = async (currentCerts?: Certificate[]) => {
+    setLoadingEligible(true);
+    try {
+      const certsToUse = currentCerts || certificates;
+
+      // 1. Fetch active approved users
+      let usersList: Array<{ id: string; email: string; name: string; is_active: boolean }> = [];
+      if (isLiveSupabase) {
+        const { data: usersData } = await supabase
+          .from('users')
+          .select('id, email, name, is_active')
+          .eq('is_active', true);
+        if (usersData && usersData.length > 0) {
+          usersList = usersData;
+        }
+      }
+      if (usersList.length === 0) {
+        usersList = initialUsers
+          .filter((u) => u.is_active)
+          .map((u) => ({
+            id: u.id,
+            email: u.email,
+            name: u.name,
+            is_active: u.is_active,
+          }));
+      }
+
+      // 2. Query user_progress for completed days (1 to 30)
+      const completedDaysByUser: Record<string, Set<number>> = {};
+      if (isLiveSupabase) {
+        const { data: progressData } = await supabase
+          .from('user_progress')
+          .select('user_email, day_number, completed')
+          .eq('completed', true);
+        if (progressData) {
+          progressData.forEach((row) => {
+            const email = row.user_email?.toLowerCase().trim();
+            if (!email) return;
+            if (!completedDaysByUser[email]) completedDaysByUser[email] = new Set();
+            if (row.day_number >= 1 && row.day_number <= 30) {
+              completedDaysByUser[email].add(row.day_number);
+            }
+          });
+        }
+      }
+
+      // 3. Query final_exam_results for all users
+      const examResultsByUser: Record<string, { score: number; passed: boolean }> = {};
+      if (isLiveSupabase) {
+        const { data: examData } = await supabase
+          .from('final_exam_results')
+          .select('user_email, score, passed');
+        if (examData) {
+          examData.forEach((row) => {
+            const email = row.user_email?.toLowerCase().trim();
+            if (!email) return;
+            examResultsByUser[email] = {
+              score: row.score,
+              passed: Boolean(row.passed && row.score >= 50),
+            };
+          });
+        }
+      }
+
+      // Local storage fallback for local development or preview testing
+      try {
+        const localDaysRaw = localStorage.getItem('hrbp_dashboard_completed_days');
+        if (localDaysRaw) {
+          const parsed = JSON.parse(localDaysRaw);
+          const adminKey = ADMIN_EMAIL.toLowerCase();
+          if (!completedDaysByUser[adminKey]) completedDaysByUser[adminKey] = new Set();
+          for (let d = 1; d <= 30; d++) {
+            if (parsed[d] === true) completedDaysByUser[adminKey].add(d);
+          }
+        }
+        const localExamRaw = localStorage.getItem('hrbp_dashboard_final_exam_best_score');
+        if (localExamRaw) {
+          const score = parseInt(localExamRaw, 10);
+          if (!isNaN(score)) {
+            const adminKey = ADMIN_EMAIL.toLowerCase();
+            if (!examResultsByUser[adminKey]) {
+              examResultsByUser[adminKey] = { score, passed: score >= 50 };
+            }
+          }
+        }
+      } catch {}
+
+      // Map against certificates
+      const certsMap: Record<string, Certificate> = {};
+      certsToUse.forEach((c) => {
+        if (c.status === 'active') {
+          certsMap[c.email.toLowerCase().trim()] = c;
+        }
+      });
+
+      const evaluated: EligibleLearner[] = usersList.map((u) => {
+        const email = u.email.toLowerCase().trim();
+        const completedSet = completedDaysByUser[email] || new Set();
+        const daysCount = completedSet.size;
+        const exam = examResultsByUser[email];
+        const examScore = exam ? exam.score : null;
+        const examPassed = exam ? exam.passed : false;
+        const isEligible = daysCount >= 30 && examPassed;
+        const cert = certsMap[email];
+
+        return {
+          userId: u.id,
+          email: u.email,
+          fullName: u.name || email.split('@')[0],
+          daysCompleted: daysCount,
+          examScore,
+          examPassed,
+          isEligible,
+          hasCertificate: Boolean(cert),
+          certificate: cert,
+        };
+      });
+
+      setEligibleLearners(evaluated);
+    } catch (err) {
+      console.error('Error loading eligible learners:', err);
+    } finally {
+      setLoadingEligible(false);
+    }
+  };
+
   useEffect(() => {
-    loadData();
-  }, []);
+    if (isAdmin) {
+      loadData().then((certs) => {
+        loadEligibleLearners(certs);
+      });
+    }
+  }, [isAdmin]);
+
+  // One-click issue certificate for verified eligible learner
+  const handleIssueForLearner = async (learner: EligibleLearner) => {
+    setIsIssuingEmail(learner.email);
+    try {
+      const examScore = learner.examScore || 85;
+      const cert = await issueCertificate({
+        userId: learner.userId || `usr-${Date.now()}`,
+        email: learner.email,
+        fullName: learner.fullName,
+        examScore,
+        issuedBy: ADMIN_EMAIL,
+      });
+
+      setSuccessNotice(`Official certificate ${cert.serial_number} successfully issued to ${learner.fullName}!`);
+      setTimeout(() => setSuccessNotice(null), 5000);
+
+      // Refresh both certificates and eligible learners list
+      const updatedCerts = await getAllCertificates();
+      setCertificates(updatedCerts);
+      await loadEligibleLearners(updatedCerts);
+    } catch (err: any) {
+      console.error('Failed to issue certificate:', err);
+      alert(`Failed to issue certificate: ${err?.message || 'Check database permissions.'}`);
+    } finally {
+      setIsIssuingEmail(null);
+    }
+  };
 
   // Load audit logs when expanding a row
   const handleToggleExpand = async (certId: string) => {
@@ -228,6 +419,71 @@ export const AdminCertificatesPanel: React.FC = () => {
     return { total, active, revoked, avgScore };
   }, [certificates]);
 
+  const filteredEligibleLearners = useMemo(() => {
+    return eligibleLearners.filter((l) => {
+      if (eligibleFilter === 'pending') {
+        if (!l.isEligible || l.hasCertificate) return false;
+      } else if (eligibleFilter === 'eligible') {
+        if (!l.isEligible) return false;
+      }
+
+      const q = searchQuery.toLowerCase().trim();
+      if (!q) return true;
+      return (
+        l.fullName.toLowerCase().includes(q) ||
+        l.email.toLowerCase().includes(q)
+      );
+    });
+  }, [eligibleLearners, eligibleFilter, searchQuery]);
+
+  const pendingCount = useMemo(() => {
+    return eligibleLearners.filter((l) => l.isEligible && !l.hasCertificate).length;
+  }, [eligibleLearners]);
+
+  const allEligibleCount = useMemo(() => {
+    return eligibleLearners.filter((l) => l.isEligible).length;
+  }, [eligibleLearners]);
+
+  if (isAdmin === null) {
+    return (
+      <div className="min-h-screen bg-slate-900 flex items-center justify-center text-white text-sm">
+        <div className="flex items-center gap-2">
+          <div className="w-4 h-4 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin" />
+          <span>Verifying administrator authorization...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAdmin) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col justify-center items-center px-4 py-12">
+        <div className="max-w-md w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 shadow-xl space-y-6 text-center">
+          <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 mb-2">
+            <ShieldAlert className="w-6 h-6" />
+          </div>
+          <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+            Unauthorized: Admin Access Only
+          </h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Certificate Authority is restricted to verified administrators ({ADMIN_EMAIL}). Please sign in with your authorized admin email.
+          </p>
+          <div className="pt-2 flex flex-col gap-2">
+            <Link
+              to="/login"
+              className="w-full py-2.5 px-4 text-xs font-bold text-white bg-slate-900 dark:bg-white dark:text-slate-900 hover:opacity-90 rounded-lg shadow-sm transition-colors text-center"
+            >
+              Sign in with Admin Email
+            </Link>
+            <Link to="/" className="text-xs text-slate-500 hover:text-slate-900 dark:hover:text-white pt-1">
+              ← Return to Academy
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col font-sans transition-colors">
       {/* Top Admin Navigation */}
@@ -312,30 +568,71 @@ export const AdminCertificatesPanel: React.FC = () => {
 
             <button
               type="button"
-              onClick={loadData}
+              onClick={() => {
+                loadData().then((c) => loadEligibleLearners(c));
+              }}
               className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
-              title="Refresh Registry"
+              title="Refresh Registry and Eligibility"
             >
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-4 h-4 ${loading || loadingEligible ? 'animate-spin' : ''}`} />
             </button>
           </div>
         </div>
 
+        {/* Success Alert Banner */}
+        {successNotice && (
+          <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 flex items-center justify-between text-xs font-semibold shadow-xs">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+              <span>{successNotice}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSuccessNotice(null)}
+              className="text-emerald-600 hover:text-emerald-800 dark:hover:text-emerald-100"
+            >
+              <XCircle className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         {/* 4 Stats Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs space-y-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              Total Issued
+          <div
+            onClick={() => {
+              setViewTab('eligible');
+              setEligibleFilter('pending');
+            }}
+            className={`p-4 rounded-xl border shadow-2xs space-y-1 cursor-pointer transition-all ${
+              viewTab === 'eligible' && eligibleFilter === 'pending'
+                ? 'bg-amber-500/10 border-amber-500/40 ring-2 ring-amber-500/20'
+                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-amber-500/30'
+            }`}
+          >
+            <span className="text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center justify-between">
+              <span>Pending Issuance</span>
+              <Sparkles className="w-3.5 h-3.5" />
             </span>
-            <div className="text-2xl font-black text-slate-900 dark:text-white font-mono">
-              {stats.total}
+            <div className="text-2xl font-black text-amber-600 dark:text-amber-400 font-mono">
+              {pendingCount}
             </div>
-            <span className="text-[11px] text-slate-400">All registered credentials</span>
+            <span className="text-[11px] text-slate-400">30/30 Days + Exam ≥ 50%</span>
           </div>
 
-          <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs space-y-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-              Active Credentials
+          <div
+            onClick={() => {
+              setViewTab('registry');
+              setStatusFilter('active');
+            }}
+            className={`p-4 rounded-xl border shadow-2xs space-y-1 cursor-pointer transition-all ${
+              viewTab === 'registry' && statusFilter === 'active'
+                ? 'bg-emerald-500/10 border-emerald-500/40 ring-2 ring-emerald-500/20'
+                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-emerald-500/30'
+            }`}
+          >
+            <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 flex items-center justify-between">
+              <span>Active Credentials</span>
+              <ShieldCheck className="w-3.5 h-3.5" />
             </span>
             <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400 font-mono">
               {stats.active}
@@ -343,76 +640,360 @@ export const AdminCertificatesPanel: React.FC = () => {
             <span className="text-[11px] text-slate-400">Verifiable in good standing</span>
           </div>
 
-          <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs space-y-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">
-              Revoked
+          <div
+            onClick={() => {
+              setViewTab('registry');
+              setStatusFilter('all');
+            }}
+            className={`p-4 rounded-xl border shadow-2xs space-y-1 cursor-pointer transition-all ${
+              viewTab === 'registry' && statusFilter === 'all'
+                ? 'bg-indigo-500/10 border-indigo-500/40 ring-2 ring-indigo-500/20'
+                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-indigo-500/30'
+            }`}
+          >
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center justify-between">
+              <span>Total Issued</span>
+              <Award className="w-3.5 h-3.5" />
+            </span>
+            <div className="text-2xl font-black text-slate-900 dark:text-white font-mono">
+              {stats.total}
+            </div>
+            <span className="text-[11px] text-slate-400">All registered credentials</span>
+          </div>
+
+          <div
+            onClick={() => {
+              setViewTab('registry');
+              setStatusFilter('revoked');
+            }}
+            className={`p-4 rounded-xl border shadow-2xs space-y-1 cursor-pointer transition-all ${
+              viewTab === 'registry' && statusFilter === 'revoked'
+                ? 'bg-rose-500/10 border-rose-500/40 ring-2 ring-rose-500/20'
+                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-rose-500/30'
+            }`}
+          >
+            <span className="text-[11px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 flex items-center justify-between">
+              <span>Revoked</span>
+              <ShieldAlert className="w-3.5 h-3.5" />
             </span>
             <div className="text-2xl font-black text-rose-600 dark:text-rose-400 font-mono">
               {stats.revoked}
             </div>
             <span className="text-[11px] text-slate-400">Nullified credentials</span>
           </div>
+        </div>
 
-          <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs space-y-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-              Average Exam Score
+        {/* Main View Mode Tabs */}
+        <div className="flex border-b border-slate-200 dark:border-slate-800 gap-6 pt-2">
+          <button
+            type="button"
+            onClick={() => setViewTab('eligible')}
+            className={`pb-3 text-xs sm:text-sm font-bold flex items-center gap-2 border-b-2 transition-colors cursor-pointer ${
+              viewTab === 'eligible'
+                ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400'
+                : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+            }`}
+          >
+            <Sparkles className="w-4 h-4 text-amber-500" />
+            <span>Eligible for Certificate</span>
+            {pendingCount > 0 ? (
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-black bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 animate-pulse">
+                {pendingCount} Pending
+              </span>
+            ) : (
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500">
+                {allEligibleCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setViewTab('registry')}
+            className={`pb-3 text-xs sm:text-sm font-bold flex items-center gap-2 border-b-2 transition-colors cursor-pointer ${
+              viewTab === 'registry'
+                ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400'
+                : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+            }`}
+          >
+            <Award className="w-4 h-4" />
+            <span>Issued Registry</span>
+            <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500">
+              {certificates.length}
             </span>
-            <div className="text-2xl font-black text-indigo-600 dark:text-indigo-400 font-mono">
-              {stats.avgScore}%
+          </button>
+        </div>
+
+        {/* View Mode 1: ELIGIBLE FOR CERTIFICATE */}
+        {viewTab === 'eligible' && (
+          <div className="space-y-4">
+            {/* Search & Sub-Filter Bar */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xs">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search by learner name or email..."
+                  className="w-full pl-9 pr-4 py-1.5 text-xs bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-indigo-500"
+                />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Filter className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <select
+                  value={eligibleFilter}
+                  onChange={(e) => setEligibleFilter(e.target.value as any)}
+                  className="px-3 py-1.5 text-xs bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 focus:outline-indigo-500 font-semibold"
+                >
+                  <option value="pending">Pending Issuance Only ({pendingCount})</option>
+                  <option value="eligible">All Eligible Learners ({allEligibleCount})</option>
+                  <option value="all">All Approved Learners ({eligibleLearners.length})</option>
+                </select>
+              </div>
             </div>
-            <span className="text-[11px] text-slate-400">Passing requirement: 50%+</span>
-          </div>
-        </div>
 
-        {/* Search & Filter Bar */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xs">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by learner name, email, or serial number (e.g. PROHR-2025)..."
-              className="w-full pl-9 pr-4 py-1.5 text-xs bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-indigo-500"
-            />
-          </div>
+            {/* Eligible Learners Table */}
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xs overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300">
+                  <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-bold">
+                    <tr>
+                      <th className="px-4 py-3.5">Learner &amp; Email</th>
+                      <th className="px-4 py-3.5">30-Day Completion</th>
+                      <th className="px-4 py-3.5 text-center">Final Exam Result</th>
+                      <th className="px-4 py-3.5 text-center">Verification Status</th>
+                      <th className="px-4 py-3.5 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {loadingEligible ? (
+                      <tr>
+                        <td colSpan={5} className="px-4 py-12 text-center text-slate-400">
+                          <div className="flex items-center justify-center gap-2">
+                            <div className="w-4 h-4 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin" />
+                            <span>Verifying learner progress &amp; exam scores from database...</span>
+                          </div>
+                        </td>
+                      </tr>
+                    ) : filteredEligibleLearners.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="px-4 py-12 text-center text-slate-400 space-y-1">
+                          <div className="font-semibold text-slate-600 dark:text-slate-300">
+                            No learners match this filter.
+                          </div>
+                          <p className="text-[11px]">
+                            {eligibleFilter === 'pending'
+                              ? 'No learners are currently waiting for certificate issuance.'
+                              : 'Try adjusting your search or filter selection.'}
+                          </p>
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredEligibleLearners.map((learner) => {
+                        return (
+                          <tr
+                            key={learner.email}
+                            className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors"
+                          >
+                            <td className="px-4 py-3.5">
+                              <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                                <span>{learner.fullName}</span>
+                                {learner.isEligible && !learner.hasCertificate && (
+                                  <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                                )}
+                              </div>
+                              <div className="text-[11px] text-slate-400">{learner.email}</div>
+                            </td>
 
-          <div className="flex items-center gap-2">
-            <Filter className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as any)}
-              className="px-3 py-1.5 text-xs bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 focus:outline-indigo-500 font-semibold"
-            >
-              <option value="all">All Statuses ({certificates.length})</option>
-              <option value="active">Active Only ({stats.active})</option>
-              <option value="revoked">Revoked Only ({stats.revoked})</option>
-            </select>
-          </div>
-        </div>
+                            <td className="px-4 py-3.5">
+                              <div className="space-y-1">
+                                <div className="flex items-center justify-between text-[11px]">
+                                  <span className="font-semibold text-slate-700 dark:text-slate-300">
+                                    {learner.daysCompleted >= 30 ? (
+                                      <span className="text-emerald-600 dark:text-emerald-400 font-bold inline-flex items-center gap-1">
+                                        <CheckCircle2 className="w-3 h-3" />
+                                        30 / 30 Days (100%)
+                                      </span>
+                                    ) : (
+                                      <span>{learner.daysCompleted} / 30 Days Completed</span>
+                                    )}
+                                  </span>
+                                  <span className="text-slate-400 font-mono text-[10px]">
+                                    {Math.round((learner.daysCompleted / 30) * 100)}%
+                                  </span>
+                                </div>
+                                <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-1.5 overflow-hidden">
+                                  <div
+                                    className={`h-full rounded-full transition-all duration-300 ${
+                                      learner.daysCompleted >= 30
+                                        ? 'bg-emerald-500'
+                                        : 'bg-indigo-600 dark:bg-indigo-400'
+                                    }`}
+                                    style={{
+                                      width: `${Math.min(100, Math.round((learner.daysCompleted / 30) * 100))}%`,
+                                    }}
+                                  />
+                                </div>
+                              </div>
+                            </td>
 
-        {/* Certificates Table */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xs overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300">
-              <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-bold">
-                <tr>
-                  <th className="px-4 py-3.5">Learner &amp; Email</th>
-                  <th className="px-4 py-3.5">Serial Number</th>
-                  <th className="px-4 py-3.5">Issued Date</th>
-                  <th className="px-4 py-3.5 text-center">Exam Score</th>
-                  <th className="px-4 py-3.5 text-center">Status</th>
-                  <th className="px-4 py-3.5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {filteredCertificates.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-4 py-12 text-center text-slate-400">
-                      No certificates found matching your criteria.
-                    </td>
-                  </tr>
-                ) : (
+                            <td className="px-4 py-3.5 text-center whitespace-nowrap">
+                              {learner.examScore !== null ? (
+                                <div className="inline-flex items-center gap-1 font-mono">
+                                  <span
+                                    className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                                      learner.examPassed
+                                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                        : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                                    }`}
+                                  >
+                                    {learner.examScore}%
+                                  </span>
+                                  {learner.examPassed ? (
+                                    <span className="text-[10px] text-emerald-600 font-bold uppercase">
+                                      Pass
+                                    </span>
+                                  ) : (
+                                    <span className="text-[10px] text-rose-600 font-bold uppercase">
+                                      Fail
+                                    </span>
+                                  )}
+                                </div>
+                              ) : (
+                                <span className="text-[11px] text-slate-400 italic">
+                                  Not Attempted
+                                </span>
+                              )}
+                            </td>
+
+                            <td className="px-4 py-3.5 text-center whitespace-nowrap">
+                              {learner.hasCertificate ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                                  <ShieldCheck className="w-3 h-3 text-indigo-500" />
+                                  ISSUED
+                                </span>
+                              ) : learner.isEligible ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                                  <Sparkles className="w-3 h-3 text-amber-500" />
+                                  READY TO ISSUE
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-500">
+                                  REQUIREMENTS PENDING
+                                </span>
+                              )}
+                            </td>
+
+                            <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                              {learner.isEligible && !learner.hasCertificate ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleIssueForLearner(learner)}
+                                  disabled={isIssuingEmail === learner.email}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition-all disabled:opacity-50 cursor-pointer"
+                                >
+                                  {isIssuingEmail === learner.email ? (
+                                    <>
+                                      <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                                      <span>Issuing...</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Award className="w-3.5 h-3.5" />
+                                      <span>Issue Certificate</span>
+                                    </>
+                                  )}
+                                </button>
+                              ) : learner.hasCertificate ? (
+                                <div className="flex items-center justify-end gap-1.5">
+                                  <span className="font-mono text-[11px] font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-2 py-0.5 rounded border border-indigo-200 dark:border-indigo-800">
+                                    {learner.certificate?.serial_number}
+                                  </span>
+                                  <a
+                                    href={`/verify?serial=${learner.certificate?.serial_number}`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="p-1 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400"
+                                    title="Open Public Verification Link"
+                                  >
+                                    <ExternalLink className="w-3.5 h-3.5" />
+                                  </a>
+                                </div>
+                              ) : (
+                                <span className="text-[11px] text-slate-400 italic">
+                                  {!learner.examPassed && learner.daysCompleted < 30
+                                    ? `${30 - learner.daysCompleted} days & exam needed`
+                                    : learner.daysCompleted < 30
+                                    ? `${30 - learner.daysCompleted} days needed`
+                                    : 'Final exam required (≥50%)'}
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* View Mode 2: ISSUED CERTIFICATES REGISTRY */}
+        {viewTab === 'registry' && (
+          <div className="space-y-4">
+            {/* Search & Filter Bar */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xs">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search by learner name, email, or serial number (e.g. PROHR-2025)..."
+                  className="w-full pl-9 pr-4 py-1.5 text-xs bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-indigo-500"
+                />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Filter className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value as any)}
+                  className="px-3 py-1.5 text-xs bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 focus:outline-indigo-500 font-semibold"
+                >
+                  <option value="all">All Statuses ({certificates.length})</option>
+                  <option value="active">Active Only ({stats.active})</option>
+                  <option value="revoked">Revoked Only ({stats.revoked})</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Certificates Table */}
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xs overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300">
+                  <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-bold">
+                    <tr>
+                      <th className="px-4 py-3.5">Learner &amp; Email</th>
+                      <th className="px-4 py-3.5">Serial Number</th>
+                      <th className="px-4 py-3.5">Issued Date</th>
+                      <th className="px-4 py-3.5 text-center">Exam Score</th>
+                      <th className="px-4 py-3.5 text-center">Status</th>
+                      <th className="px-4 py-3.5 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {filteredCertificates.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-4 py-12 text-center text-slate-400">
+                          No certificates found matching your criteria.
+                        </td>
+                      </tr>
+                    ) : (
                   filteredCertificates.map((cert) => {
                     const isExpanded = expandedCertId === cert.id;
                     const certLogs = auditLogs[cert.id] || [];
@@ -598,7 +1179,9 @@ export const AdminCertificatesPanel: React.FC = () => {
             </table>
           </div>
         </div>
-      </main>
+      </div>
+    )}
+  </main>
 
       {/* Revocation Modal */}
       {revokingCert && (

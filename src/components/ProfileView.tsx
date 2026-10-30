@@ -74,7 +74,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
     setCurrentUser(updatedUser);
     try {
-      localStorage.setItem('hrbp_current_user', JSON.stringify(updatedUser));
       // Also update in user list if present
       const listStr = localStorage.getItem('hrbp_users_list');
       if (listStr) {
